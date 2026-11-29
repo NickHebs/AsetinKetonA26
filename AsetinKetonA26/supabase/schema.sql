@@ -101,6 +101,7 @@ create table public.posts (
   id              uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations(id) on delete cascade,
   author_id       uuid not null default auth.uid() references public.profiles(id),
+  location_id     uuid references public.locations(id) on delete set null,
   title           text not null,
   body            text,
   like_count      integer not null default 0,
@@ -110,6 +111,7 @@ create table public.posts (
 );
 create index on public.posts (organization_id, created_at desc);
 create index on public.posts (created_at desc);
+create index on public.posts (location_id);
 
 create table public.post_media (
   id       uuid primary key default gen_random_uuid(),
@@ -360,6 +362,7 @@ create policy profiles_admin_all on public.profiles for all to authenticated
 
 -- organizations : lecture publique, gestion par admin ; l'org se modifie par ses membres
 create policy orgs_read on public.organizations for select to authenticated using (true);
+create policy orgs_read_anon on public.organizations for select to anon using (true);
 create policy orgs_admin_all on public.organizations for all to authenticated
   using (public.is_admin()) with check (public.is_admin());
 create policy orgs_member_update on public.organizations for update to authenticated
