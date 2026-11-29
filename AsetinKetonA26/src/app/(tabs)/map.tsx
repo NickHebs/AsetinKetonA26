@@ -189,7 +189,7 @@ const styles = StyleSheet.create({
   locateFab: {
     position: 'absolute',
     top: Spacing.two + 56,
-    right: Spacing.two,
+    left: Spacing.two,
     width: 48,
     height: 48,
     borderRadius: 24,
