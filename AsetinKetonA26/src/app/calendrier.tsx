@@ -2,6 +2,7 @@ import { SymbolView } from 'expo-symbols';
 import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   RefreshControl,
   SectionList,
@@ -9,177 +10,188 @@ import {
   View,
   type SectionListData,
 } from 'react-native';
+import {
+  CalendarProvider,
+  LocaleConfig,
+  Timeline,
+  WeekCalendar,
+  type CalendarProps,
+  type TimelineEventProps,
+} from 'react-native-calendars';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AuthModal } from '@/components/auth/auth-modal';
-import { FeedAvatar } from '@/components/feed/feed-avatar';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import EventCard from '@/features/calendar/EventCard';
+import EventFormModal from '@/features/calendar/EventFormModal';
+import {
+  addDays,
+  eachDayKey,
+  formatDayLabel,
+  fromDateKey,
+  startOfWeek,
+  toDateKey,
+  toLocalDateTime,
+} from '@/features/calendar/date-utils';
+import { useCalendarAccess, useCalendarEvents } from '@/features/calendar/hooks';
 import { useAuthSession } from '@/hooks/use-auth-session';
-import { useCalendar } from '@/hooks/use-calendar';
 import { useTheme } from '@/hooks/use-theme';
-import type { CalendarEvent } from '@/lib/calendar';
+import { formatErrorMessage } from '@/lib/format';
+import type { CalendarEvent, CalendarRange } from '@/lib/calendar';
 
-function dateKey(isoDate: string): string {
-  const date = new Date(isoDate);
+LocaleConfig.locales.fr = {
+  monthNames: [
+    'Janvier',
+    'Février',
+    'Mars',
+    'Avril',
+    'Mai',
+    'Juin',
+    'Juillet',
+    'Août',
+    'Septembre',
+    'Octobre',
+    'Novembre',
+    'Décembre',
+  ],
+  monthNamesShort: [
+    'Janv.',
+    'Févr.',
+    'Mars',
+    'Avr.',
+    'Mai',
+    'Juin',
+    'Juil.',
+    'Août',
+    'Sept.',
+    'Oct.',
+    'Nov.',
+    'Déc.',
+  ],
+  dayNames: ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'],
+  dayNamesShort: ['Dim.', 'Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.'],
+  today: "Aujourd'hui",
+};
+LocaleConfig.defaultLocale = 'fr';
 
-  if (Number.isNaN(date.getTime())) {
-    return isoDate;
-  }
+type ViewMode = 'jour' | 'semaine';
 
-  return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, '0'),
-    String(date.getDate()).padStart(2, '0'),
-  ].join('-');
-}
-
-function capitalize(value: string): string {
-  return value.charAt(0).toUpperCase() + value.slice(1);
-}
-
-function formatDayLabel(isoDate: string): string {
-  const date = new Date(isoDate);
-
-  if (Number.isNaN(date.getTime())) {
-    return isoDate;
-  }
-
-  return capitalize(
-    date.toLocaleDateString('fr-CA', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-    })
-  );
-}
-
-function formatMonthBadge(isoDate: string): string {
-  const date = new Date(isoDate);
-
-  if (Number.isNaN(date.getTime())) {
-    return '';
-  }
-
-  return date
-    .toLocaleDateString('fr-CA', { month: 'short' })
-    .replace('.', '')
-    .toUpperCase();
-}
-
-function formatTime(isoDate: string): string {
-  const date = new Date(isoDate);
-
-  if (Number.isNaN(date.getTime())) {
-    return '';
-  }
-
-  return date.toLocaleTimeString('fr-CA', { hour: '2-digit', minute: '2-digit' });
-}
-
-function formatTimeRange(start: string, end: string | null): string {
-  const startTime = formatTime(start);
-
-  if (!end) {
-    return startTime;
-  }
-
-  const endTime = formatTime(end);
-
-  return dateKey(start) === dateKey(end) ? `${startTime} – ${endTime}` : `${startTime} → ${endTime}`;
-}
-
-function EventCard({ event }: { event: CalendarEvent }) {
-  const theme = useTheme();
-  const startDate = new Date(event.startsAt);
-
-  return (
-    <ThemedView type="backgroundElement" style={styles.eventCard}>
-      <View style={[styles.dateBadge, { borderColor: theme.backgroundSelected }]}>
-        <ThemedText type="smallBold" style={styles.badgeDay}>
-          {Number.isNaN(startDate.getTime()) ? '?' : startDate.getDate()}
-        </ThemedText>
-        <ThemedText type="small" themeColor="textSecondary" style={styles.badgeMonth}>
-          {formatMonthBadge(event.startsAt)}
-        </ThemedText>
-      </View>
-
-      <View style={styles.eventBody}>
-        <ThemedText type="smallBold">{event.title}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          {formatTimeRange(event.startsAt, event.endsAt)}
-        </ThemedText>
-
-        {event.organization ? (
-          <View style={styles.metaRow}>
-            <FeedAvatar
-              uri={event.organization.avatar_url}
-              name={event.organization.name}
-              size={20}
-              textType="small"
-            />
-            <ThemedText type="small" themeColor="textSecondary">
-              {event.organization.name}
-            </ThemedText>
-          </View>
-        ) : null}
-
-        {event.location ? (
-          <View style={styles.metaRow}>
-            <SymbolView
-              name={{ ios: 'mappin.circle', android: 'location_on', web: 'location_on' }}
-              tintColor={theme.textSecondary}
-              size={16}
-            />
-            <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-              {event.location.name}
-              {event.location.building ? ` · ${event.location.building}` : ''}
-            </ThemedText>
-          </View>
-        ) : null}
-
-        {event.description ? (
-          <ThemedText
-            type="small"
-            themeColor="textSecondary"
-            numberOfLines={2}
-            style={styles.description}>
-            {event.description}
-          </ThemedText>
-        ) : null}
-      </View>
-    </ThemedView>
-  );
-}
+type MarkValue = {
+  marked?: boolean;
+  dotColor?: string;
+  selected?: boolean;
+  selectedColor?: string;
+};
 
 export default function CalendrierScreen() {
   const theme = useTheme();
   const { isAuthenticated, isLoading: isCheckingSession } = useAuthSession();
-  const { events, isLoading, error, reload } = useCalendar(isAuthenticated);
+  const accessQuery = useCalendarAccess(isAuthenticated);
+
+  const [mode, setMode] = useState<ViewMode>('jour');
+  const [selectedDate, setSelectedDate] = useState(() => toDateKey(new Date()));
+  const [isFormVisible, setIsFormVisible] = useState(false);
   const [isAuthModalVisible, setIsAuthModalVisible] = useState(false);
+  const [formSession, setFormSession] = useState(0);
 
-  const handleAuthSuccess = useCallback(() => {
-    reload();
-  }, [reload]);
+  const range = useMemo<CalendarRange>(() => {
+    const selected = fromDateKey(selectedDate);
+    const start =
+      mode === 'jour'
+        ? new Date(selected.getFullYear(), selected.getMonth(), selected.getDate())
+        : startOfWeek(selected);
+    const end = addDays(start, mode === 'jour' ? 1 : 7);
+    return { from: start.toISOString(), to: end.toISOString() };
+  }, [mode, selectedDate]);
 
-  const sections = useMemo(() => {
-    const grouped = new Map<string, CalendarEvent[]>();
+  const eventsQuery = useCalendarEvents(range, isAuthenticated);
+  const events = useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]);
+  const canAddEvent = (accessQuery.data?.managedOrganizations.length ?? 0) > 0;
+
+  const shiftDate = (direction: number) => {
+    const step = mode === 'jour' ? 1 : 7;
+    setSelectedDate(toDateKey(addDays(fromDateKey(selectedDate), direction * step)));
+  };
+
+  const timelineEvents = useMemo<TimelineEventProps[]>(
+    () =>
+      events
+        .filter((event) => toDateKey(new Date(event.startsAt)) === selectedDate)
+        .map((event) => {
+          const start = new Date(event.startsAt);
+          const end = event.endsAt
+            ? new Date(event.endsAt)
+            : new Date(start.getTime() + 60 * 60 * 1000);
+          return {
+            id: event.id,
+            title: event.title,
+            start: toLocalDateTime(start),
+            end: toLocalDateTime(end),
+            color: '#1D4ED8',
+          };
+        }),
+    [events, selectedDate]
+  );
+
+  const markedDates = useMemo(() => {
+    const marks: Record<string, MarkValue> = {};
 
     for (const event of events) {
-      const key = dateKey(event.startsAt);
-      const group = grouped.get(key) ?? [];
-      group.push(event);
-      grouped.set(key, group);
+      const startKey = toDateKey(new Date(event.startsAt));
+      const endKey = event.endsAt ? toDateKey(new Date(event.endsAt)) : startKey;
+
+      for (const key of eachDayKey(startKey, endKey)) {
+        marks[key] = { ...marks[key], marked: true, dotColor: '#1D4ED8' };
+      }
     }
 
-    return Array.from(grouped.values()).map((data) => ({
-      title: formatDayLabel(data[0].startsAt),
-      data,
-    }));
-  }, [events]);
+    marks[selectedDate] = { ...marks[selectedDate], selected: true, selectedColor: '#1D4ED8' };
+    return marks as CalendarProps['markedDates'];
+  }, [events, selectedDate]);
 
-  const renderItem = useCallback(({ item }: { item: CalendarEvent }) => <EventCard event={item} />, []);
+  const sections = useMemo(() => {
+    const days =
+      mode === 'jour'
+        ? [selectedDate]
+        : Array.from({ length: 7 }, (_, index) =>
+            toDateKey(addDays(startOfWeek(fromDateKey(selectedDate)), index))
+          );
+    const grouped = new Map<string, CalendarEvent[]>(
+      days.map((day) => [day, [] as CalendarEvent[]])
+    );
+
+    for (const event of events) {
+      const key = toDateKey(new Date(event.startsAt));
+      grouped.get(key)?.push(event);
+    }
+
+    return days
+      .map((day) => ({ title: formatDayLabel(day), data: grouped.get(day) ?? [] }))
+      .filter((section) => section.data.length > 0);
+  }, [events, mode, selectedDate]);
+
+  const calendarTheme = useMemo(
+    () => ({
+      calendarBackground: theme.background,
+      textSectionTitleColor: theme.textSecondary,
+      selectedDayBackgroundColor: '#1D4ED8',
+      selectedDayTextColor: '#FFFFFF',
+      todayTextColor: '#1D4ED8',
+      dayTextColor: theme.text,
+      textDisabledColor: theme.textSecondary,
+      dotColor: '#1D4ED8',
+      arrowColor: theme.text,
+      monthTextColor: theme.text,
+    }),
+    [theme]
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: CalendarEvent }) => <EventCard event={item} />,
+    []
+  );
 
   const renderSectionHeader = useCallback(
     ({ section }: { section: SectionListData<CalendarEvent> }) => (
@@ -190,18 +202,21 @@ export default function CalendrierScreen() {
     []
   );
 
-  const listHeader = useCallback(
-    () => (
-      <View style={styles.intro}>
-        <ThemedText type="small" themeColor="textSecondary">
-          Les prochains événements des pages que tu suis.
-        </ThemedText>
-      </View>
-    ),
-    []
-  );
+  const openForm = () => {
+    setFormSession((value) => value + 1);
+    setIsFormVisible(true);
+  };
 
-  if (isCheckingSession || isLoading) {
+  const handleCreated = async () => {
+    await eventsQuery.refetch();
+  };
+
+  const refetchEvents = eventsQuery.refetch;
+  const handleAuthSuccess = useCallback(() => {
+    void refetchEvents();
+  }, [refetchEvents]);
+
+  if (isCheckingSession || eventsQuery.isPending) {
     return (
       <ThemedView style={styles.container}>
         <View style={styles.centered}>
@@ -218,20 +233,14 @@ export default function CalendrierScreen() {
           <View style={styles.centered}>
             <ThemedText type="smallBold">Connexion requise</ThemedText>
             <ThemedText type="small" themeColor="textSecondary" style={styles.hint}>
-              Connecte-toi pour voir les événements de tes pages.
+              Connecte-toi pour voir les événements de tes pages et de tes organisations.
             </ThemedText>
             <Pressable
               onPress={() => setIsAuthModalVisible(true)}
               accessibilityRole="button"
               accessibilityLabel="Ouvrir la connexion"
-              style={({ pressed }) => [
-                styles.signInButton,
-                { backgroundColor: theme.text },
-                pressed && styles.pressed,
-              ]}>
-              <ThemedText type="smallBold" style={{ color: theme.background }}>
-                Se connecter / S’inscrire
-              </ThemedText>
+              style={({ pressed }) => [styles.signInButton, pressed && styles.pressed]}>
+              <ThemedText type="smallBold">Se connecter / S’inscrire</ThemedText>
             </Pressable>
           </View>
         </SafeAreaView>
@@ -248,14 +257,87 @@ export default function CalendrierScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        {error ? (
+      <SafeAreaView style={styles.safeArea} edges={['left', 'right']}>
+        <View style={styles.controls}>
+          <View style={styles.modeSwitch}>
+            {(['jour', 'semaine'] as const).map((item) => (
+              <Pressable
+                key={item}
+                onPress={() => setMode(item)}
+                accessibilityRole="button"
+                accessibilityLabel={`Vue ${item}`}
+                style={[
+                  styles.modeButton,
+                  mode === item && { backgroundColor: theme.backgroundSelected },
+                ]}>
+                <ThemedText type="small" themeColor={mode === item ? 'text' : 'textSecondary'}>
+                  {item === 'jour' ? 'Jour' : 'Semaine'}
+                </ThemedText>
+              </Pressable>
+            ))}
+          </View>
+
+          <View style={styles.dateNav}>
+            <Pressable
+              onPress={() => shiftDate(-1)}
+              accessibilityRole="button"
+              accessibilityLabel="Période précédente"
+              hitSlop={Spacing.two}>
+              <SymbolView
+                name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
+                tintColor={theme.text}
+                size={20}
+              />
+            </Pressable>
+            <Pressable
+              onPress={() => setSelectedDate(toDateKey(new Date()))}
+              accessibilityRole="button"
+              accessibilityLabel="Aller à aujourd’hui">
+              <ThemedText type="smallBold">
+                {mode === 'jour'
+                  ? formatDayLabel(selectedDate)
+                  : `Semaine du ${formatDayLabel(toDateKey(startOfWeek(fromDateKey(selectedDate))))}`}
+              </ThemedText>
+            </Pressable>
+            <Pressable
+              onPress={() => shiftDate(1)}
+              accessibilityRole="button"
+              accessibilityLabel="Période suivante"
+              hitSlop={Spacing.two}>
+              <SymbolView
+                name={{ ios: 'chevron.right', android: 'arrow_forward', web: 'arrow_forward' }}
+                tintColor={theme.text}
+                size={20}
+              />
+            </Pressable>
+          </View>
+
+          {canAddEvent ? (
+            <Pressable
+              onPress={openForm}
+              accessibilityRole="button"
+              accessibilityLabel="Ajouter un événement"
+              style={({ pressed }) => [
+                styles.addButton,
+                pressed && styles.pressed,
+              ]}>
+              <SymbolView
+                name={{ ios: 'plus', android: 'add', web: 'add' }}
+                tintColor={theme.text}
+                size={18}
+              />
+              <ThemedText type="small">Ajouter événement</ThemedText>
+            </Pressable>
+          ) : null}
+        </View>
+
+        {eventsQuery.isError ? (
           <View style={styles.errorBanner}>
             <ThemedText type="small" style={styles.errorText}>
-              {error}
+              {formatErrorMessage(eventsQuery.error)}
             </ThemedText>
             <Pressable
-              onPress={reload}
+              onPress={() => void eventsQuery.refetch()}
               accessibilityRole="button"
               accessibilityLabel="Réessayer"
               hitSlop={Spacing.two}>
@@ -268,26 +350,76 @@ export default function CalendrierScreen() {
           </View>
         ) : null}
 
+        {mode === 'jour' ? (
+          <ThemedView type="backgroundElement" style={styles.timeline}>
+            <Timeline
+              date={selectedDate}
+              events={timelineEvents}
+              start={7}
+              end={22}
+              format24h
+              showNowIndicator
+              scrollToFirst
+              theme={calendarTheme}
+              onEventPress={(event) => Alert.alert(event.title)}
+            />
+          </ThemedView>
+        ) : (
+          <CalendarProvider
+            date={selectedDate}
+            onDateChanged={(date) => setSelectedDate(date)}
+            theme={calendarTheme}>
+            <WeekCalendar
+              current={selectedDate}
+              firstDay={1}
+              hideExtraDays
+              markedDates={markedDates}
+              theme={calendarTheme}
+              onDayPress={(day) => setSelectedDate(day.dateString)}
+            />
+          </CalendarProvider>
+        )}
+
         <SectionList
           sections={sections}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           renderSectionHeader={renderSectionHeader}
-          ListHeaderComponent={listHeader}
+          ListHeaderComponent={
+            <View style={styles.intro}>
+              <ThemedText type="small" themeColor="textSecondary">
+                Événements de tes pages et de tes organisations.
+              </ThemedText>
+            </View>
+          }
           ListEmptyComponent={
             <View style={styles.empty}>
-              <ThemedText type="smallBold">Aucun événement à venir</ThemedText>
+              <ThemedText type="smallBold">Aucun événement sur cette période</ThemedText>
               <ThemedText type="small" themeColor="textSecondary" style={styles.hint}>
-                Les événements des pages que tu suis apparaîtront ici.
+                Abonne-toi à des pages pour voir leurs événements ici.
               </ThemedText>
             </View>
           }
           contentContainerStyle={styles.content}
-          refreshControl={<RefreshControl refreshing={isLoading} onRefresh={reload} />}
+          refreshControl={
+            <RefreshControl
+              refreshing={eventsQuery.isFetching}
+              onRefresh={() => void eventsQuery.refetch()}
+            />
+          }
           stickySectionHeadersEnabled
           showsVerticalScrollIndicator={false}
         />
       </SafeAreaView>
+
+      <EventFormModal
+        visible={isFormVisible}
+        session={formSession}
+        initialDate={selectedDate}
+        organizations={accessQuery.data?.managedOrganizations ?? []}
+        onClose={() => setIsFormVisible(false)}
+        onCreated={handleCreated}
+      />
     </ThemedView>
   );
 }
@@ -301,6 +433,47 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     maxWidth: MaxContentWidth,
+  },
+  controls: {
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.two,
+  },
+  modeSwitch: {
+    flexDirection: 'row',
+    alignSelf: 'flex-start',
+    borderRadius: Spacing.two,
+    backgroundColor: '#00000010',
+    padding: Spacing.half,
+  },
+  modeButton: {
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.one,
+    borderRadius: Spacing.two,
+  },
+  dateNav: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+  },
+  addButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: Spacing.one,
+    borderRadius: Spacing.two,
+    borderWidth: 1,
+    borderColor: '#B0B4BA',
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.one,
+  },
+  timeline: {
+    height: 320,
+    marginHorizontal: Spacing.three,
+    marginTop: Spacing.two,
+    borderRadius: Spacing.three,
+    overflow: 'hidden',
   },
   content: {
     paddingHorizontal: Spacing.three,
@@ -351,43 +524,6 @@ const styles = StyleSheet.create({
   },
   sectionHeader: {
     paddingVertical: Spacing.two,
-    backgroundColor: 'transparent',
-  },
-  eventCard: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-    padding: Spacing.two,
-    borderRadius: Spacing.three,
-    marginBottom: Spacing.two,
-  },
-  dateBadge: {
-    width: 48,
-    minHeight: 56,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.half,
-    borderRadius: Spacing.two,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  badgeDay: {
-    fontSize: 20,
-    lineHeight: 24,
-  },
-  badgeMonth: {
-    fontSize: 11,
-    lineHeight: 14,
-  },
-  eventBody: {
-    flex: 1,
-    gap: Spacing.half,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.one,
-  },
-  description: {
-    marginTop: Spacing.half,
   },
   pressed: {
     opacity: 0.7,

@@ -2,6 +2,7 @@ import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -19,6 +20,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { signInWithEmail, signUpWithEmail } from '@/lib/auth';
 import { formatErrorMessage } from '@/lib/format';
+import { keyboardDismissProps } from '@/lib/keyboard';
 
 type AuthModalProps = {
   visible: boolean;
@@ -91,7 +93,7 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <KeyboardAvoidingView
           style={styles.keyboardView}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <ThemedView style={styles.container}>
             <View style={styles.header}>
               <ThemedText type="smallBold">
@@ -114,6 +116,7 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
             <ScrollView
               contentContainerStyle={styles.content}
               keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
               showsVerticalScrollIndicator={false}>
               <ThemedText type="subtitle">Mon feed ULaval</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
@@ -126,6 +129,7 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
                 <View style={styles.field}>
                   <ThemedText type="smallBold">Nom affiché</ThemedText>
                   <TextInput
+                    {...keyboardDismissProps}
                     value={displayName}
                     onChangeText={setDisplayName}
                     placeholder="Alex Tremblay"
@@ -140,6 +144,7 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
               <View style={styles.field}>
                 <ThemedText type="smallBold">Courriel</ThemedText>
                 <TextInput
+                  {...keyboardDismissProps}
                   value={email}
                   onChangeText={setEmail}
                   placeholder="prenom.nom@ulaval.ca"
@@ -154,13 +159,17 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
               <View style={styles.field}>
                 <ThemedText type="smallBold">Mot de passe</ThemedText>
                 <TextInput
+                  {...keyboardDismissProps}
                   value={password}
                   onChangeText={setPassword}
                   placeholder="Au moins 6 caractères"
                   placeholderTextColor={theme.textSecondary}
                   secureTextEntry
                   autoCapitalize="none"
-                  onSubmitEditing={() => void submit()}
+                  onSubmitEditing={() => {
+                    Keyboard.dismiss();
+                    void submit();
+                  }}
                   style={[styles.input, { backgroundColor: theme.backgroundElement, color: theme.text }]}
                 />
               </View>

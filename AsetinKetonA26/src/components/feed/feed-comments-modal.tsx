@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
+  Keyboard,
   Modal,
   Platform,
   Pressable,
@@ -20,6 +20,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { addComment, getComments, type FeedComment, type FeedPost } from '@/lib/feed';
 import { formatErrorMessage, formatRelativeTime } from '@/lib/format';
+import { keyboardDismissProps } from '@/lib/keyboard';
 
 type FeedCommentsModalProps = {
   post: FeedPost | null;
@@ -34,8 +35,29 @@ export function FeedCommentsModal({ post, onClose, onCommentAdded }: FeedComment
   const [isSending, setIsSending] = useState(false);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   const postId = post?.id ?? null;
+
+  useEffect(() => {
+    const show = (event: { endCoordinates: { height: number } }) => {
+      setKeyboardHeight(event.endCoordinates.height);
+    };
+    const hide = () => setKeyboardHeight(0);
+
+    const subscriptions = [
+      Keyboard.addListener('keyboardWillShow', show),
+      Keyboard.addListener('keyboardDidShow', show),
+      Keyboard.addListener('keyboardWillHide', hide),
+      Keyboard.addListener('keyboardDidHide', hide),
+    ];
+
+    return () => {
+      subscriptions.forEach((subscription) => subscription.remove());
+    };
+  }, []);
+
+  const keyboardInset = keyboardHeight > 0 ? keyboardHeight + Spacing.two : 0;
 
   useEffect(() => {
     if (!postId) {
@@ -113,10 +135,8 @@ export function FeedCommentsModal({ post, onClose, onCommentAdded }: FeedComment
       presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : 'overFullScreen'}
       onRequestClose={onClose}>
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-        <KeyboardAvoidingView
-          style={styles.keyboardView}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ThemedView style={styles.container}>
+        <View style={styles.keyboardView}>
+          <ThemedView style={[styles.container, { paddingBottom: keyboardInset }]}>
             <View style={styles.header}>
               <View style={styles.headerText}>
                 <ThemedText type="smallBold">Commentaires</ThemedText>
@@ -149,7 +169,10 @@ export function FeedCommentsModal({ post, onClose, onCommentAdded }: FeedComment
                 data={comments}
                 keyExtractor={(item) => item.id}
                 renderItem={renderComment}
+                style={styles.list}
                 contentContainerStyle={styles.listContent}
+                keyboardDismissMode="on-drag"
+                keyboardShouldPersistTaps="handled"
                 ListEmptyComponent={
                   <ThemedText type="small" themeColor="textSecondary" style={styles.emptyText}>
                     Aucun commentaire pour le moment. Lance la discussion !
@@ -166,13 +189,17 @@ export function FeedCommentsModal({ post, onClose, onCommentAdded }: FeedComment
 
             <View style={styles.composer}>
               <TextInput
+                {...keyboardDismissProps}
                 value={draft}
                 onChangeText={setDraft}
                 placeholder="Écrire un commentaire..."
                 placeholderTextColor={theme.textSecondary}
                 maxLength={2000}
                 returnKeyType="send"
-                onSubmitEditing={() => void send()}
+                onSubmitEditing={() => {
+                  Keyboard.dismiss();
+                  void send();
+                }}
                 style={[
                   styles.input,
                   {
@@ -204,7 +231,7 @@ export function FeedCommentsModal({ post, onClose, onCommentAdded }: FeedComment
               </Pressable>
             </View>
           </ThemedView>
-        </KeyboardAvoidingView>
+        </View>
       </SafeAreaView>
     </Modal>
   );
@@ -218,6 +245,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   container: {
+    flex: 1,
+  },
+  list: {
     flex: 1,
   },
   header: {

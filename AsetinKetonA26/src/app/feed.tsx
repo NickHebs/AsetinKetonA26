@@ -3,6 +3,8 @@ import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -14,6 +16,7 @@ import { AuthModal } from '@/components/auth/auth-modal';
 import { CreatePostModal } from '@/components/feed/create-post-modal';
 import { FeedCommentsModal } from '@/components/feed/feed-comments-modal';
 import { FeedPostCard } from '@/components/feed/feed-post-card';
+import { PageSearch } from '@/components/feed/page-search';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
@@ -124,7 +127,10 @@ export default function FeedScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['left', 'right']}>
+      <KeyboardAvoidingView
+        style={styles.keyboardView}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <SafeAreaView style={styles.safeArea} edges={['left', 'right']}>
         {error ? (
           <View style={styles.errorBanner}>
             <ThemedText type="small" style={styles.errorText}>
@@ -143,6 +149,12 @@ export default function FeedScreen() {
             </Pressable>
           </View>
         ) : null}
+
+        <PageSearch
+          isAuthenticated={isAuthenticated === true}
+          onAuthRequired={() => setIsAuthModalVisible(true)}
+          onFollowChanged={refresh}
+        />
 
         {isLoading ? (
           <View style={styles.centered}>
@@ -178,12 +190,15 @@ export default function FeedScreen() {
             ListFooterComponent={listFooter}
             contentContainerStyle={styles.listContent}
             refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} />}
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
             onEndReached={() => void loadMore()}
             onEndReachedThreshold={0.5}
             showsVerticalScrollIndicator={false}
           />
         )}
-      </SafeAreaView>
+        </SafeAreaView>
+      </KeyboardAvoidingView>
 
       <FeedCommentsModal
         key={activePost?.id ?? 'closed'}
@@ -214,6 +229,11 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     alignItems: 'center',
+  },
+  keyboardView: {
+    flex: 1,
+    width: '100%',
+    alignSelf: 'stretch',
   },
   safeArea: {
     flex: 1,

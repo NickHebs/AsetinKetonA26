@@ -4,6 +4,7 @@ import {
   Alert,
   Animated,
   Dimensions,
+  KeyboardAvoidingView,
   Modal,
   PanResponder,
   Platform,
@@ -15,11 +16,19 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  initialWindowMetrics,
+  SafeAreaProvider
+} from 'react-native-safe-area-context';
+
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { formatDateTime, parseDateTimeInput, toDateTimeInput } from '@/lib/datetime';
+import { keyboardDismissProps } from '@/lib/keyboard';
 
 import { useCreateLocation, useUpdateLocation } from './hooks';
 import {
@@ -39,42 +48,14 @@ export type LocationFormModalProps = {
   session: number;
   coordinate: Coordinate;
   organizationId: string | null;
-  location: Location | null;
   onClose: () => void;
 };
 
-function formatDateTime(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-function toDateTimeInput(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-function parseDateTimeInput(value: string): Date | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value.trim());
-
-  if (!match) {
-    return null;
-  }
-
-  const [year, month, day, hour, minute] = match.slice(1).map(Number);
-  const parsed = new Date(year, month - 1, day, hour, minute, 0, 0);
-
-  if (
-    parsed.getFullYear() !== year ||
-    parsed.getMonth() !== month - 1 ||
-    parsed.getDate() !== day ||
-    parsed.getHours() !== hour ||
-    parsed.getMinutes() !== minute
-  ) {
-    return null;
-  }
-
-  return parsed;
-}
+type FormProps = {
+  coordinate: Coordinate;
+  organizationId: string | null;
+  onClose: () => void;
+};
 
 type FormProps = {
   coordinate: Coordinate;
@@ -248,110 +229,122 @@ function LocationForm({ coordinate, organizationId, location, onClose }: FormPro
 
   return (
     <Animated.View style={[styles.animatedContainer, { transform: [{ translateY }] }]}>
-      <ThemedView type="background" style={styles.modal}>
+      <KeyboardAvoidingView
+      style={styles.keyboardView}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <ThemedView type="background" style={styles.modal}>
         <View style={styles.dragZone} {...panHandlers}>
           <View style={styles.dragHandle} />
-          <View style={styles.header}>
-            <ThemedText type="smallBold">
+              <View style={styles.header}>
+                <ThemedText type="smallBold">
               {isEdit ? 'Modifier le lieu' : 'Ajouter un lieu'}
             </ThemedText>
-            <Pressable
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Fermer le formulaire"
-              hitSlop={8}
-              style={styles.close}>
-              <ThemedText type="small">✕</ThemedText>
-            </Pressable>
+                <Pressable
+                  onPress={onClose}
+                  accessibilityRole="button"
+                  accessibilityLabel="Fermer le formulaire"
+                  hitSlop={8}
+                  style={styles.close}>
+                  <ThemedText type="small">✕</ThemedText>
+                </Pressable>
           </View>
-        </View>
+            </View>
 
-        <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
-        <ThemedText type="small">Nom *</ThemedText>
-        <TextInput
-          style={[styles.input, { color: theme.text, borderColor: theme.backgroundSelected }]}
-          value={name}
-          onChangeText={setName}
-          placeholder="Ex. Cafétéria du pavillon Louis-Jacques-Casault"
-          placeholderTextColor={theme.textSecondary}
-        />
-
-        <ThemedText type="small">Description</ThemedText>
-        <TextInput
-          style={[
-            styles.input,
-            styles.multiline,
-            { color: theme.text, borderColor: theme.backgroundSelected },
-          ]}
-          value={description}
-          onChangeText={setDescription}
-          multiline
-          placeholder="Informations utiles pour les étudiants"
-          placeholderTextColor={theme.textSecondary}
-        />
-
-        <ThemedText type="small">Pavillon / local</ThemedText>
-        <TextInput
-          style={[styles.input, { color: theme.text, borderColor: theme.backgroundSelected }]}
-          value={building}
-          onChangeText={setBuilding}
-          placeholder="Ex. Pavillon LJC, local 1240"
-          placeholderTextColor={theme.textSecondary}
-        />
-
-        <ThemedText type="small">Catégorie</ThemedText>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}>
-          {LOCATION_CATEGORIES.map((item) => {
-            const selected = category === item;
-            const disabled = !isEdit && isEvent && item !== 'evenement';
-            return (
-              <Pressable
-                key={item}
-                disabled={disabled}
-                onPress={() => setCategory(item)}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: selected
-                      ? CATEGORY_COLORS[item]
-                      : theme.backgroundSelected,
-                  },
-                  disabled && styles.chipDisabled,
-                ]}>
-                <Text style={[styles.chipText, !selected && { color: theme.text }]}>
-                  {CATEGORY_LABELS[item]}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-
-        <View style={styles.row}>
-          <View style={styles.field}>
-            <ThemedText type="small">Latitude</ThemedText>
+            <ScrollView
+            contentContainerStyle={styles.form}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag">
+            <ThemedText type="small">Nom *</ThemedText>
             <TextInput
+              {...keyboardDismissProps}
               style={[styles.input, { color: theme.text, borderColor: theme.backgroundSelected }]}
-              value={latitude}
-              onChangeText={setLatitude}
-              keyboardType="decimal-pad"
-              placeholder="-90 à 90"
+              value={name}
+              onChangeText={setName}
+              placeholder="Ex. Cafétéria du pavillon Louis-Jacques-Casault"
               placeholderTextColor={theme.textSecondary}
             />
-          </View>
-          <View style={styles.field}>
-            <ThemedText type="small">Longitude</ThemedText>
+
+            <ThemedText type="small">Description</ThemedText>
             <TextInput
-              style={[styles.input, { color: theme.text, borderColor: theme.backgroundSelected }]}
-              value={longitude}
-              onChangeText={setLongitude}
-              keyboardType="decimal-pad"
-              placeholder="-180 à 180"
+              {...keyboardDismissProps}
+              style={[
+                styles.input,
+                styles.multiline,
+                { color: theme.text, borderColor: theme.backgroundSelected },
+              ]}
+              value={description}
+              onChangeText={setDescription}
+              multiline
+              placeholder="Informations utiles pour les étudiants"
               placeholderTextColor={theme.textSecondary}
             />
-          </View>
-        </View>
 
-        <ThemedText type="small">URL de l’image</ThemedText>
+            <ThemedText type="small">Pavillon / local</ThemedText>
+            <TextInput
+              {...keyboardDismissProps}
+              style={[styles.input, { color: theme.text, borderColor: theme.backgroundSelected }]}
+              value={building}
+              onChangeText={setBuilding}
+              placeholder="Ex. Pavillon LJC, local 1240"
+              placeholderTextColor={theme.textSecondary}
+            />
+
+            <ThemedText type="small">Catégorie</ThemedText>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}>
+              {LOCATION_CATEGORIES.map((item) => {
+                const selected = category === item;
+                const disabled = !isEdit && isEvent && item !== 'evenement';
+                return (
+                  <Pressable
+                    key={item}
+                    disabled={disabled}
+                    onPress={() => setCategory(item)}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: selected
+                          ? CATEGORY_COLORS[item]
+                          : theme.backgroundSelected,
+                      },
+                      disabled && styles.chipDisabled,
+                    ]}>
+                    <Text style={[styles.chipText, !selected && { color: theme.text }]}>
+                      {CATEGORY_LABELS[item]}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            <View style={styles.row}>
+              <View style={styles.field}>
+                <ThemedText type="small">Latitude</ThemedText>
+                <TextInput
+                  {...keyboardDismissProps}
+                  style={[styles.input, { color: theme.text, borderColor: theme.backgroundSelected }]}
+                  value={latitude}
+                  onChangeText={setLatitude}
+                  keyboardType="decimal-pad"
+                  placeholder="-90 à 90"
+                  placeholderTextColor={theme.textSecondary}
+                />
+              </View>
+              <View style={styles.field}>
+                <ThemedText type="small">Longitude</ThemedText>
+                <TextInput
+                  {...keyboardDismissProps}
+                  style={[styles.input, { color: theme.text, borderColor: theme.backgroundSelected }]}
+                  value={longitude}
+                  onChangeText={setLongitude}
+                  keyboardType="decimal-pad"
+                  placeholder="-180 à 180"
+                  placeholderTextColor={theme.textSecondary}
+                />
+              </View>
+            </View>
+
+            <ThemedText type="small">URL de l’image</ThemedText>
         <TextInput
           style={[styles.input, { color: theme.text, borderColor: theme.backgroundSelected }]}
           value={imageUrl}
@@ -385,117 +378,121 @@ function LocationForm({ coordinate, organizationId, location, onClose }: FormPro
         ))}
 
         {!isEdit && organizationId !== null ? (
-          <View style={styles.switchRow}>
-            <ThemedText type="small">Événement ponctuel</ThemedText>
-            <Switch
-              value={isEvent}
-              onValueChange={(value) => {
-                setIsEvent(value);
-                setCategory(value ? 'evenement' : 'autre');
-              }}
-            />
-          </View>
-        ) : null}
+              <View style={styles.switchRow}>
+                <ThemedText type="small">Événement ponctuel</ThemedText>
+                <Switch
+                  value={isEvent}
+                  onValueChange={(value) => {
+                    setIsEvent(value);
+                    setCategory(value ? 'evenement' : 'autre');
+                  }}
+                />
+              </View>
+            ) : null}
 
-        {!isEdit && isEvent ? (
-          <View style={styles.eventFields}>
-            {Platform.OS === 'web' ? (
-              <>
-                <ThemedText type="small">Début (AAAA-MM-JJTHH:mm)</ThemedText>
-                <TextInput
-                  style={[
-                    styles.input,
-                    { color: theme.text, borderColor: theme.backgroundSelected },
-                  ]}
-                  value={startsAtInput}
-                  onChangeText={(value) => handleInputDateChange('start', value)}
-                  placeholder="2026-11-29T14:30"
-                  placeholderTextColor={theme.textSecondary}
-                />
-                <ThemedText type="small">Fin (AAAA-MM-JJTHH:mm)</ThemedText>
-                <TextInput
-                  style={[
-                    styles.input,
-                    { color: theme.text, borderColor: theme.backgroundSelected },
-                  ]}
-                  value={endsAtInput}
-                  onChangeText={(value) => handleInputDateChange('end', value)}
-                  placeholder="2026-11-29T15:30"
-                  placeholderTextColor={theme.textSecondary}
-                />
-              </>
-            ) : Platform.OS === 'android' ? (
-              <>
-                <Pressable
-                  onPress={() => setActivePicker('start')}
-                  style={[styles.dateButton, { borderColor: theme.backgroundSelected }]}>
-                  <ThemedText type="small">Début : {formatDateTime(startsAt)}</ThemedText>
-                </Pressable>
-                <Pressable
-                  onPress={() => setActivePicker('end')}
-                  style={[styles.dateButton, { borderColor: theme.backgroundSelected }]}>
-                  <ThemedText type="small">Fin : {formatDateTime(endsAt)}</ThemedText>
-                </Pressable>
-                {activePicker ? (
-                  <DateTimePicker
-                    value={activePicker === 'start' ? startsAt : endsAt}
-                    mode="datetime"
-                    is24Hour
-                    presentation="dialog"
-                    positiveButton={{ label: 'Confirmer' }}
-                    negativeButton={{ label: 'Annuler' }}
-                    onValueChange={(_event, date) => {
-                      applyDate(activePicker, date);
-                      setActivePicker(null);
-                    }}
-                    onDismiss={() => setActivePicker(null)}
-                  />
-                ) : null}
-              </>
-            ) : (
-              <>
-                <ThemedText type="small">Début</ThemedText>
-                <DateTimePicker
-                  value={startsAt}
-                  mode="datetime"
-                  display="inline"
-                  locale="fr_CA"
-                  onValueChange={(_event, date) => applyDate('start', date)}
-                />
-                <ThemedText type="small">Fin</ThemedText>
-                <DateTimePicker
-                  value={endsAt}
-                  mode="datetime"
-                  display="inline"
-                  locale="fr_CA"
-                  minimumDate={startsAt}
-                  onValueChange={(_event, date) => applyDate('end', date)}
-                />
-              </>
-            )}
-          </View>
-        ) : null}
+            {!isEdit && isEvent ? (
+              <View style={styles.eventFields}>
+                {Platform.OS === 'web' ? (
+                  <>
+                    <ThemedText type="small">Début (AAAA-MM-JJTHH:mm)</ThemedText>
+                    <TextInput
+                      {...keyboardDismissProps}
+                      style={[
+                        styles.input,
+                        { color: theme.text, borderColor: theme.backgroundSelected },
+                      ]}
+                      value={startsAtInput}
+                      onChangeText={(value) => handleInputDateChange('start', value)}
+                      placeholder="2026-11-29T14:30"
+                      placeholderTextColor={theme.textSecondary}
+                    />
+                    <ThemedText type="small">Fin (AAAA-MM-JJTHH:mm)</ThemedText>
+                    <TextInput
+                      {...keyboardDismissProps}
+                      style={[
+                        styles.input,
+                        { color: theme.text, borderColor: theme.backgroundSelected },
+                      ]}
+                      value={endsAtInput}
+                      onChangeText={(value) => handleInputDateChange('end', value)}
+                      placeholder="2026-11-29T15:30"
+                      placeholderTextColor={theme.textSecondary}
+                    />
+                  </>
+                ) : Platform.OS === 'android' ? (
+                  <>
+                    <Pressable
+                      onPress={() => setActivePicker('start')}
+                      style={[styles.dateButton, { borderColor: theme.backgroundSelected }]}>
+                      <ThemedText type="small">Début : {formatDateTime(startsAt)}</ThemedText>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => setActivePicker('end')}
+                      style={[styles.dateButton, { borderColor: theme.backgroundSelected }]}>
+                      <ThemedText type="small">Fin : {formatDateTime(endsAt)}</ThemedText>
+                    </Pressable>
+                    {activePicker ? (
+                      <DateTimePicker
+                        value={activePicker === 'start' ? startsAt : endsAt}
+                        mode="datetime"
+                        is24Hour
+                        presentation="dialog"
+                        positiveButton={{ label: 'Confirmer' }}
+                        negativeButton={{ label: 'Annuler' }}
+                        onValueChange={(_event, date) => {
+                          applyDate(activePicker, date);
+                          setActivePicker(null);
+                        }}
+                        onDismiss={() => setActivePicker(null)}
+                      />
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <ThemedText type="small">Début</ThemedText>
+                    <DateTimePicker
+                      value={startsAt}
+                      mode="datetime"
+                      display="inline"
+                      locale="fr_CA"
+                      onValueChange={(_event, date) => applyDate('start', date)}
+                    />
+                    <ThemedText type="small">Fin</ThemedText>
+                    <DateTimePicker
+                      value={endsAt}
+                      mode="datetime"
+                      display="inline"
+                      locale="fr_CA"
+                      minimumDate={startsAt}
+                      onValueChange={(_event, date) => applyDate('end', date)}
+                    />
+                  </>
+                )}
+              </View>
+            ) : null}
 
         <View style={styles.actions}>
           <Pressable onPress={onClose} style={styles.cancelButton}>
             <Text style={[styles.cancelButtonText, { color: theme.text }]}>Annuler</Text>
           </Pressable>
-          <Pressable
-            disabled={mutation.isPending}
-            onPress={() => void submit()}
-            style={[styles.submit, mutation.isPending && styles.submitDisabled]}>
-            <Text style={styles.submitText}>
-              {mutation.isPending
+              <Pressable
+                disabled={mutation.isPending}
+                onPress={() => void submit()}
+                style={[styles.submit, mutation.isPending && styles.submitDisabled]}>
+                <Text style={styles.submitText}>
+                  {mutation.isPending
                 ? 'Enregistrement…'
                 : isEdit
                   ? 'Enregistrer les modifications'
                   : 'Ajouter le lieu'}
-            </Text>
-          </Pressable>
+                </Text>
+              </Pressable>
         </View>
-      </ScrollView>
-      </ThemedView>
+          </ScrollView>
+          </ThemedView>
     </Animated.View>
+      </SafeAreaView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -511,16 +508,17 @@ export default function LocationFormModal({
     <Modal
       visible={visible}
       animationType="slide"
-      statusBarTranslucent
       onRequestClose={onClose}>
       {visible ? (
-        <LocationForm
-          key={session}
-          coordinate={coordinate}
-          organizationId={organizationId}
+        <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+          <LocationForm
+            key={session}
+            coordinate={coordinate}
+            organizationId={organizationId}
           location={location}
-          onClose={onClose}
-        />
+            onClose={onClose}
+          />
+        </SafeAreaProvider>
       ) : null}
     </Modal>
   );
@@ -528,6 +526,12 @@ export default function LocationFormModal({
 
 const styles = StyleSheet.create({
   animatedContainer: {
+    flex: 1,
+  },
+  keyboardView: {
+    flex: 1,
+  },
+  safeArea: {
     flex: 1,
   },
   modal: {
@@ -548,7 +552,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: Spacing.three,
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.four,
+    paddingBottom: Spacing.two,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#00000020',
   },

@@ -30,6 +30,7 @@ export type CampusMapProps = {
   deviceLocation?: Coordinate | null;
   recenterToken?: number;
   onDeviceLocationPress?: () => void;
+  scrollEnabled?: boolean;
 };
 
 export default function CampusMap({
@@ -43,6 +44,7 @@ export default function CampusMap({
   deviceLocation = null,
   recenterToken = 0,
   onDeviceLocationPress,
+  scrollEnabled = true,
 }: CampusMapProps) {
   const mapRef = useRef<MapView | null>(null);
   const lastRecenterToken = useRef(0);
@@ -104,7 +106,8 @@ export default function CampusMap({
         showsUserLocation={false}
         onPress={handlePress}
         onLongPress={handleLongPress}
-        onRegionChangeComplete={handleRegionChangeComplete}>
+        onRegionChangeComplete={handleRegionChangeComplete}
+        scrollEnabled={scrollEnabled}>
         <UrlTile
           urlTemplate="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
           maximumZ={19}
