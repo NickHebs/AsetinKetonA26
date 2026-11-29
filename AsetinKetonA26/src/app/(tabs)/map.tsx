@@ -101,7 +101,7 @@ const styles = StyleSheet.create({
   status: {
     position: 'absolute',
     top: Spacing.two,
-    left: Spacing.two,
+    right: Spacing.two,
     borderRadius: Spacing.two,
     paddingHorizontal: Spacing.two,
     paddingVertical: Spacing.one,
@@ -109,7 +109,7 @@ const styles = StyleSheet.create({
   fab: {
     position: 'absolute',
     top: Spacing.two,
-    right: Spacing.two,
+    left: Spacing.two,
     width: 48,
     height: 48,
     borderRadius: 24,

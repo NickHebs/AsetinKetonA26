@@ -12,6 +12,14 @@ import {
   TextInput,
   View,
 } from 'react-native';
+<<<<<<< Updated upstream
+=======
+import {
+  initialWindowMetrics,
+  SafeAreaProvider,
+  SafeAreaView,
+} from 'react-native-safe-area-context';
+>>>>>>> Stashed changes
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -381,12 +389,14 @@ export default function AddLocationModal({
       statusBarTranslucent
       onRequestClose={onClose}>
       {visible ? (
-        <AddLocationForm
-          key={session}
-          coordinate={coordinate}
-          organizationId={organizationId}
-          onClose={onClose}
-        />
+        <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+          <AddLocationForm
+            key={session}
+            coordinate={coordinate}
+            organizationId={organizationId}
+            onClose={onClose}
+          />
+        </SafeAreaProvider>
       ) : null}
     </Modal>
   );
