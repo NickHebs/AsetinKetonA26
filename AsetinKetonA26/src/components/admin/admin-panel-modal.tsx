@@ -32,6 +32,7 @@ import {
   type OrganizationMember,
 } from '@/lib/admin';
 import { formatErrorMessage } from '@/lib/format';
+import { keyboardDismissProps } from '@/lib/keyboard';
 
 type AdminPanelModalProps = {
   visible: boolean;
@@ -197,6 +198,7 @@ export function AdminPanelModal({ visible, onClose }: AdminPanelModalProps) {
         Rechercher une organisation par nom ou slug
       </ThemedText>
       <TextInput
+        {...keyboardDismissProps}
         value={orgQuery}
         onChangeText={setOrgQuery}
         placeholder="Ex : AELIES"
@@ -397,7 +399,7 @@ export function AdminPanelModal({ visible, onClose }: AdminPanelModalProps) {
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <KeyboardAvoidingView
           style={styles.keyboardView}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <ThemedView style={styles.container}>
             <View style={styles.header}>
               <ThemedText type="smallBold">Administration</ThemedText>
@@ -442,6 +444,7 @@ export function AdminPanelModal({ visible, onClose }: AdminPanelModalProps) {
             <ScrollView
               contentContainerStyle={styles.content}
               keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
               showsVerticalScrollIndicator={false}>
               {tab === 'organizations' ? (
                 <View style={styles.section}>
@@ -455,6 +458,7 @@ export function AdminPanelModal({ visible, onClose }: AdminPanelModalProps) {
                       Nom
                     </ThemedText>
                     <TextInput
+                      {...keyboardDismissProps}
                       value={name}
                       onChangeText={handleNameChange}
                       placeholder="Ex : Club de robotics"
@@ -468,6 +472,7 @@ export function AdminPanelModal({ visible, onClose }: AdminPanelModalProps) {
                       Slug (identifiant unique)
                     </ThemedText>
                     <TextInput
+                      {...keyboardDismissProps}
                       value={slug}
                       onChangeText={(value) => {
                         setSlugEdited(true);
@@ -486,6 +491,7 @@ export function AdminPanelModal({ visible, onClose }: AdminPanelModalProps) {
                       Description
                     </ThemedText>
                     <TextInput
+                      {...keyboardDismissProps}
                       value={description}
                       onChangeText={setDescription}
                       placeholder="Quelques mots sur la page..."
@@ -592,6 +598,7 @@ export function AdminPanelModal({ visible, onClose }: AdminPanelModalProps) {
                           Personne
                         </ThemedText>
                         <TextInput
+                          {...keyboardDismissProps}
                           value={query}
                           onChangeText={setQuery}
                           placeholder="Nom ou IDUL (2 caractères min.)"

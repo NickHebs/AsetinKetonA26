@@ -24,6 +24,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { addComment, getComments, type FeedComment, type FeedPost } from '@/lib/feed';
 import { formatErrorMessage, formatRelativeTime } from '@/lib/format';
+import { keyboardDismissProps } from '@/lib/keyboard';
 
 type FeedCommentsModalProps = {
   post: FeedPost | null;
@@ -141,7 +142,7 @@ export function FeedCommentsModal({ post, onClose, onCommentAdded }: FeedComment
 <<<<<<< Updated upstream
         <KeyboardAvoidingView
           style={styles.keyboardView}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <ThemedView style={styles.container}>
 =======
         <View style={styles.keyboardView}>
@@ -181,6 +182,8 @@ export function FeedCommentsModal({ post, onClose, onCommentAdded }: FeedComment
                 renderItem={renderComment}
                 style={styles.list}
                 contentContainerStyle={styles.listContent}
+                keyboardDismissMode="on-drag"
+                keyboardShouldPersistTaps="handled"
                 ListEmptyComponent={
                   <ThemedText type="small" themeColor="textSecondary" style={styles.emptyText}>
                     Aucun commentaire pour le moment. Lance la discussion !
@@ -197,13 +200,17 @@ export function FeedCommentsModal({ post, onClose, onCommentAdded }: FeedComment
 
             <View style={styles.composer}>
               <TextInput
+                {...keyboardDismissProps}
                 value={draft}
                 onChangeText={setDraft}
                 placeholder="Écrire un commentaire..."
                 placeholderTextColor={theme.textSecondary}
                 maxLength={2000}
                 returnKeyType="send"
-                onSubmitEditing={() => void send()}
+                onSubmitEditing={() => {
+                  Keyboard.dismiss();
+                  void send();
+                }}
                 style={[
                   styles.input,
                   {
