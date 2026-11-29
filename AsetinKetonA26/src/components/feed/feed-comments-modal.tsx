@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
+  Keyboard,
   Modal,
   Platform,
   Pressable,
@@ -135,15 +135,8 @@ export function FeedCommentsModal({ post, onClose, onCommentAdded }: FeedComment
       presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : 'overFullScreen'}
       onRequestClose={onClose}>
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-<<<<<<< Updated upstream
-        <KeyboardAvoidingView
-          style={styles.keyboardView}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <ThemedView style={styles.container}>
-=======
         <View style={styles.keyboardView}>
           <ThemedView style={[styles.container, { paddingBottom: keyboardInset }]}>
->>>>>>> Stashed changes
             <View style={styles.header}>
               <View style={styles.headerText}>
                 <ThemedText type="smallBold">Commentaires</ThemedText>
