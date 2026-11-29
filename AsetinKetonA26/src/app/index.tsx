@@ -1,9 +1,11 @@
 import * as Device from 'expo-device';
+import { Link } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
   Button,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
 } from 'react-native';
@@ -121,6 +123,14 @@ export default function HomeScreen() {
             get started
           </ThemedText>
 
+          <Link href="/feed" asChild>
+            <Pressable style={({ pressed }) => pressed && styles.pressed}>
+              <ThemedView type="backgroundElement" style={styles.feedButton}>
+                <ThemedText type="linkPrimary">Ouvrir le feed</ThemedText>
+              </ThemedView>
+            </Pressable>
+          </Link>
+
           <ThemedView type="backgroundElement" style={styles.stepContainer}>
             <HintRow
               title="Try editing"
@@ -218,6 +228,14 @@ const styles = StyleSheet.create({
   },
   code: {
     textTransform: 'uppercase',
+  },
+  feedButton: {
+    paddingHorizontal: Spacing.four,
+    paddingVertical: Spacing.two,
+    borderRadius: Spacing.five,
+  },
+  pressed: {
+    opacity: 0.7,
   },
   stepContainer: {
     gap: Spacing.three,
