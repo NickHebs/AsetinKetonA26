@@ -88,6 +88,40 @@ export function canAddLocations(profile: Profile | null | undefined): boolean {
   );
 }
 
+export function canManageLocation(
+  profile: Profile | null | undefined,
+  location: Location
+): boolean {
+  if (!profile) return false;
+  if (profile.role === 'admin') return true;
+  return (
+    profile.role === 'page_manager' &&
+    profile.organization_id !== null &&
+    location.organization_id === profile.organization_id
+  );
+}
+
+export const OPENING_DAYS = [
+  { key: 'lun', label: 'Lundi' },
+  { key: 'mar', label: 'Mardi' },
+  { key: 'mer', label: 'Mercredi' },
+  { key: 'jeu', label: 'Jeudi' },
+  { key: 'ven', label: 'Vendredi' },
+  { key: 'sam', label: 'Samedi' },
+  { key: 'dim', label: 'Dimanche' },
+] as const;
+
+export type LocationFormValues = {
+  name: string;
+  description: string | null;
+  building: string | null;
+  category: LocationCategory;
+  latitude: number;
+  longitude: number;
+  imageUrl: string | null;
+  openingHours: OpeningHours | null;
+};
+
 export const CAMPUS_CENTER: Coordinate = {
   latitude: 46.7795,
   longitude: -71.275,

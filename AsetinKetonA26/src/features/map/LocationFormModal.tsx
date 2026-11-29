@@ -2,10 +2,13 @@ import DateTimePicker, {
   DateTimePickerAndroid,
   type IOSNativeProps,
 } from '@react-native-community/datetimepicker';
-import { useState, type ComponentType } from 'react';
+import { useMemo, useState, type ComponentType } from 'react';
 import {
   Alert,
+  Animated,
+  Dimensions,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -21,28 +24,27 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-import { useCreateLocation } from './hooks';
+import { useCreateLocation, useUpdateLocation } from './hooks';
 import {
+  asCategory,
   CATEGORY_COLORS,
   CATEGORY_LABELS,
   LOCATION_CATEGORIES,
+  OPENING_DAYS,
   type Coordinate,
+  type Location,
   type LocationCategory,
+  type OpeningHours,
 } from './types';
 
 const IOSDateTimePicker = DateTimePicker as unknown as ComponentType<IOSNativeProps>;
 
-export type AddLocationModalProps = {
+export type LocationFormModalProps = {
   visible: boolean;
   session: number;
   coordinate: Coordinate;
   organizationId: string | null;
-  onClose: () => void;
-};
-
-type FormProps = {
-  coordinate: Coordinate;
-  organizationId: string | null;
+  location: Location | null;
   onClose: () => void;
 };
 
@@ -51,19 +53,71 @@ function formatDateTime(date: Date): string {
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function AddLocationForm({ coordinate, organizationId, onClose }: FormProps) {
-  const theme = useTheme();
-  const mutation = useCreateLocation();
+type FormProps = {
+  coordinate: Coordinate;
+  organizationId: string | null;
+  location: Location | null;
+  onClose: () => void;
+};
 
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [building, setBuilding] = useState('');
-  const [category, setCategory] = useState<LocationCategory>('autre');
-  const [latitude, setLatitude] = useState(() => String(coordinate.latitude));
-  const [longitude, setLongitude] = useState(() => String(coordinate.longitude));
+function LocationForm({ coordinate, organizationId, location, onClose }: FormProps) {
+  const theme = useTheme();
+  const createMutation = useCreateLocation();
+  const updateMutation = useUpdateLocation();
+  const isEdit = location !== null;
+  const mutation = isEdit ? updateMutation : createMutation;
+
+  const [name, setName] = useState(() => location?.name ?? '');
+  const [description, setDescription] = useState(() => location?.description ?? '');
+  const [building, setBuilding] = useState(() => location?.building ?? '');
+  const [category, setCategory] = useState<LocationCategory>(() =>
+    asCategory(location?.category)
+  );
+  const [latitude, setLatitude] = useState(() =>
+    String(location?.latitude ?? coordinate.latitude)
+  );
+  const [longitude, setLongitude] = useState(() =>
+    String(location?.longitude ?? coordinate.longitude)
+  );
+  const [imageUrl, setImageUrl] = useState(() => location?.image_url ?? '');
+  const [hours, setHours] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      OPENING_DAYS.map((day) => [
+        day.key,
+        location?.opening_hours?.[day.key] ?? 'closed',
+      ])
+    )
+  );
   const [isEvent, setIsEvent] = useState(false);
   const [startsAt, setStartsAt] = useState(() => new Date());
   const [endsAt, setEndsAt] = useState(() => new Date(Date.now() + 60 * 60 * 1000));
+
+  const [translateY] = useState(() => new Animated.Value(0));
+  const panHandlers = useMemo(
+    () =>
+      PanResponder.create({
+      onMoveShouldSetPanResponder: (_event, gesture) =>
+        gesture.dy > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+      onPanResponderMove: (_event, gesture) => {
+        translateY.setValue(Math.max(0, gesture.dy));
+      },
+      onPanResponderRelease: (_event, gesture) => {
+        if (gesture.dy > 100 || gesture.vy > 0.5) {
+          Animated.timing(translateY, {
+            toValue: Dimensions.get('window').height,
+            duration: 180,
+            useNativeDriver: true,
+          }).start(onClose);
+          return;
+        }
+        Animated.spring(translateY, { toValue: 0, useNativeDriver: true }).start();
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(translateY, { toValue: 0, useNativeDriver: true }).start();
+      },
+      }).panHandlers,
+    [translateY, onClose]
+  );
 
   const openAndroidPicker = (kind: 'start' | 'end') => {
     const initial = kind === 'start' ? startsAt : endsAt;
@@ -97,6 +151,17 @@ function AddLocationForm({ coordinate, organizationId, onClose }: FormProps) {
     });
   };
 
+  const buildOpeningHours = (): OpeningHours | null => {
+    const entries = OPENING_DAYS.map(
+      (day) => [day.key, (hours[day.key] ?? '').trim() || 'closed'] as const
+    );
+    const allClosed = entries.every(
+      ([, value]) => value.toLowerCase() === 'closed'
+    );
+    if (allClosed) return null;
+    return Object.fromEntries(entries) as OpeningHours;
+  };
+
   const validate = (): string | null => {
     if (name.trim() === '') return 'Le nom du lieu est requis.';
     if (latitude.trim() === '' || longitude.trim() === '') {
@@ -110,10 +175,13 @@ function AddLocationForm({ coordinate, organizationId, onClose }: FormProps) {
     if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
       return 'La longitude doit être comprise entre -180 et 180.';
     }
-    if (isEvent && endsAt.getTime() <= startsAt.getTime()) {
+    if (imageUrl.trim() !== '' && !/^https?:\/\//i.test(imageUrl.trim())) {
+      return "L'URL de l'image doit commencer par http:// ou https://.";
+    }
+    if (!isEdit && isEvent && endsAt.getTime() <= startsAt.getTime()) {
       return 'La date de fin doit être après la date de début.';
     }
-    if (isEvent && !organizationId) {
+    if (!isEdit && isEvent && !organizationId) {
       return "Un événement doit être rattaché à une organisation.";
     }
     return null;
@@ -126,44 +194,65 @@ function AddLocationForm({ coordinate, organizationId, onClose }: FormProps) {
       return;
     }
 
+    const values = {
+      name,
+      description: description.trim() || null,
+      building: building.trim() || null,
+      category,
+      latitude: Number(latitude),
+      longitude: Number(longitude),
+      imageUrl: imageUrl.trim() || null,
+      openingHours: buildOpeningHours(),
+    };
+
     try {
-      await mutation.mutateAsync({
-        name,
-        description: description.trim() || null,
-        building: building.trim() || null,
-        category,
-        latitude: Number(latitude),
-        longitude: Number(longitude),
-        organizationId,
-        isEvent,
-        startsAt: isEvent ? startsAt : null,
-        endsAt: isEvent ? endsAt : null,
-      });
-      Alert.alert('Lieu ajouté', 'Le lieu est maintenant visible sur la carte.');
+      if (isEdit && location) {
+        await updateMutation.mutateAsync({ id: location.id, ...values });
+      } else {
+        await createMutation.mutateAsync({
+          ...values,
+          organizationId,
+          isEvent,
+          startsAt: isEvent ? startsAt : null,
+          endsAt: isEvent ? endsAt : null,
+        });
+      }
+      Alert.alert(
+        isEdit ? 'Lieu mis à jour' : 'Lieu ajouté',
+        isEdit
+          ? 'Les modifications sont enregistrées.'
+          : 'Le lieu est maintenant visible sur la carte.'
+      );
       onClose();
     } catch (error) {
       Alert.alert(
-        "Impossible d'ajouter le lieu",
+        isEdit ? "Impossible de modifier le lieu" : "Impossible d'ajouter le lieu",
         error instanceof Error ? error.message : 'Erreur inconnue.'
       );
     }
   };
 
   return (
-    <ThemedView type="background" style={styles.modal}>
-      <View style={styles.header}>
-        <ThemedText type="smallBold">Ajouter un lieu</ThemedText>
-        <Pressable
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Fermer le formulaire"
-          hitSlop={8}
-          style={styles.close}>
-          <ThemedText type="small">✕</ThemedText>
-        </Pressable>
-      </View>
+    <Animated.View style={[styles.animatedContainer, { transform: [{ translateY }] }]}>
+      <ThemedView type="background" style={styles.modal}>
+        <View style={styles.dragZone} {...panHandlers}>
+          <View style={styles.dragHandle} />
+          <View style={styles.header}>
+            <ThemedText type="smallBold">
+              {isEdit ? 'Modifier le lieu' : 'Ajouter un lieu'}
+            </ThemedText>
+            <Pressable
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel="Fermer le formulaire"
+              hitSlop={8}
+              style={styles.close}>
+              <ThemedText type="small">✕</ThemedText>
+            </Pressable>
+          </View>
+        </View>
 
-      <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
         <ThemedText type="small">Nom *</ThemedText>
         <TextInput
           style={[styles.input, { color: theme.text, borderColor: theme.backgroundSelected }]}
@@ -200,7 +289,7 @@ function AddLocationForm({ coordinate, organizationId, onClose }: FormProps) {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}>
           {LOCATION_CATEGORIES.map((item) => {
             const selected = category === item;
-            const disabled = isEvent && item !== 'evenement';
+            const disabled = !isEdit && isEvent && item !== 'evenement';
             return (
               <Pressable
                 key={item}
@@ -248,7 +337,40 @@ function AddLocationForm({ coordinate, organizationId, onClose }: FormProps) {
           </View>
         </View>
 
-        {organizationId !== null ? (
+        <ThemedText type="small">URL de l’image</ThemedText>
+        <TextInput
+          style={[styles.input, { color: theme.text, borderColor: theme.backgroundSelected }]}
+          value={imageUrl}
+          onChangeText={setImageUrl}
+          keyboardType="url"
+          autoCapitalize="none"
+          placeholder="https://exemple.fr/image.jpg"
+          placeholderTextColor={theme.textSecondary}
+        />
+
+        <ThemedText type="small">Heures d’ouverture</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          Utilisez « closed » pour un jour fermé.
+        </ThemedText>
+        {OPENING_DAYS.map((day) => (
+          <View key={day.key} style={styles.hoursRow}>
+            <ThemedText type="small">{day.label}</ThemedText>
+            <TextInput
+              style={[
+                styles.hoursInput,
+                { color: theme.text, borderColor: theme.backgroundSelected },
+              ]}
+              value={hours[day.key] ?? ''}
+              onChangeText={(value) =>
+                setHours((current) => ({ ...current, [day.key]: value }))
+              }
+              placeholder="07:00-18:00"
+              placeholderTextColor={theme.textSecondary}
+            />
+          </View>
+        ))}
+
+        {!isEdit && organizationId !== null ? (
           <View style={styles.switchRow}>
             <ThemedText type="small">Événement ponctuel</ThemedText>
             <Switch
@@ -261,7 +383,7 @@ function AddLocationForm({ coordinate, organizationId, onClose }: FormProps) {
           </View>
         ) : null}
 
-        {isEvent ? (
+        {!isEdit && isEvent ? (
           <View style={styles.eventFields}>
             {Platform.OS === 'android' ? (
               <>
@@ -302,26 +424,37 @@ function AddLocationForm({ coordinate, organizationId, onClose }: FormProps) {
           </View>
         ) : null}
 
-        <Pressable
-          disabled={mutation.isPending}
-          onPress={() => void submit()}
-          style={[styles.submit, mutation.isPending && styles.submitDisabled]}>
-          <Text style={styles.submitText}>
-            {mutation.isPending ? 'Enregistrement…' : 'Ajouter le lieu'}
-          </Text>
-        </Pressable>
+        <View style={styles.actions}>
+          <Pressable onPress={onClose} style={styles.cancelButton}>
+            <Text style={[styles.cancelButtonText, { color: theme.text }]}>Annuler</Text>
+          </Pressable>
+          <Pressable
+            disabled={mutation.isPending}
+            onPress={() => void submit()}
+            style={[styles.submit, mutation.isPending && styles.submitDisabled]}>
+            <Text style={styles.submitText}>
+              {mutation.isPending
+                ? 'Enregistrement…'
+                : isEdit
+                  ? 'Enregistrer les modifications'
+                  : 'Ajouter le lieu'}
+            </Text>
+          </Pressable>
+        </View>
       </ScrollView>
-    </ThemedView>
+      </ThemedView>
+    </Animated.View>
   );
 }
 
-export default function AddLocationModal({
+export default function LocationFormModal({
   visible,
   session,
   coordinate,
   organizationId,
+  location,
   onClose,
-}: AddLocationModalProps) {
+}: LocationFormModalProps) {
   return (
     <Modal
       visible={visible}
@@ -329,10 +462,11 @@ export default function AddLocationModal({
       statusBarTranslucent
       onRequestClose={onClose}>
       {visible ? (
-        <AddLocationForm
+        <LocationForm
           key={session}
           coordinate={coordinate}
           organizationId={organizationId}
+          location={location}
           onClose={onClose}
         />
       ) : null}
@@ -341,8 +475,22 @@ export default function AddLocationModal({
 }
 
 const styles = StyleSheet.create({
+  animatedContainer: {
+    flex: 1,
+  },
   modal: {
     flex: 1,
+  },
+  dragZone: {
+    paddingTop: Spacing.two,
+  },
+  dragHandle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#B0B4BA',
+    marginBottom: Spacing.one,
   },
   header: {
     flexDirection: 'row',
@@ -396,6 +544,19 @@ const styles = StyleSheet.create({
   field: {
     flex: 1,
   },
+  hoursRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  hoursInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: Spacing.two,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.one,
+    marginBottom: Spacing.one,
+  },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -411,12 +572,29 @@ const styles = StyleSheet.create({
     borderRadius: Spacing.two,
     padding: Spacing.two,
   },
+  actions: {
+    flexDirection: 'row',
+    gap: Spacing.two,
+    marginTop: Spacing.two,
+  },
+  cancelButton: {
+    flex: 1,
+    alignItems: 'center',
+    borderRadius: Spacing.two,
+    borderWidth: 1,
+    borderColor: '#B0B4BA',
+    paddingVertical: Spacing.three,
+  },
+  cancelButtonText: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
   submit: {
+    flex: 2,
     backgroundColor: '#1D4ED8',
     borderRadius: Spacing.two,
     paddingVertical: Spacing.three,
     alignItems: 'center',
-    marginTop: Spacing.two,
   },
   submitDisabled: {
     opacity: 0.6,

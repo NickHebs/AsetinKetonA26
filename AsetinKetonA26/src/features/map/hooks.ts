@@ -4,8 +4,8 @@ import { getSupabaseClient } from '@/lib/supabase';
 
 import {
   type Location,
-  type LocationCategory,
   type LocationEvent,
+  type LocationFormValues,
   type Profile,
   type ProfileRole,
 } from './types';
@@ -95,17 +95,15 @@ async function fetchLocationEvents(locationId: string): Promise<LocationEvent[]>
   return (data ?? []) as unknown as LocationEvent[];
 }
 
-export type CreateLocationInput = {
-  name: string;
-  description: string | null;
-  building: string | null;
-  category: LocationCategory;
-  latitude: number;
-  longitude: number;
+export type CreateLocationInput = LocationFormValues & {
   organizationId: string | null;
   isEvent: boolean;
   startsAt: Date | null;
   endsAt: Date | null;
+};
+
+export type UpdateLocationInput = LocationFormValues & {
+  id: string;
 };
 
 async function insertLocation(input: CreateLocationInput): Promise<void> {
@@ -128,6 +126,8 @@ async function insertLocation(input: CreateLocationInput): Promise<void> {
       latitude: input.latitude,
       longitude: input.longitude,
       building: input.building?.trim() || null,
+      image_url: input.imageUrl,
+      opening_hours: input.openingHours,
       is_active: true,
     })
     .select('id')
@@ -161,6 +161,32 @@ async function insertLocation(input: CreateLocationInput): Promise<void> {
   }
 }
 
+async function updateLocation(input: UpdateLocationInput): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase
+    .from('locations')
+    .update({
+      name: input.name.trim(),
+      description: input.description?.trim() || null,
+      category: input.category,
+      latitude: input.latitude,
+      longitude: input.longitude,
+      building: input.building?.trim() || null,
+      image_url: input.imageUrl,
+      opening_hours: input.openingHours,
+    })
+    .eq('id', input.id);
+
+  if (error) throw error;
+}
+
+async function deleteLocation(id: string): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.from('locations').delete().eq('id', id);
+
+  if (error) throw error;
+}
+
 export function useProfile() {
   return useQuery({
     queryKey: ['profile'],
@@ -189,6 +215,30 @@ export function useCreateLocation() {
 
   return useMutation({
     mutationFn: insertLocation,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['locations'] });
+      void queryClient.invalidateQueries({ queryKey: ['location-events'] });
+    },
+  });
+}
+
+export function useUpdateLocation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: updateLocation,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['locations'] });
+      void queryClient.invalidateQueries({ queryKey: ['location-events'] });
+    },
+  });
+}
+
+export function useDeleteLocation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: deleteLocation,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['locations'] });
       void queryClient.invalidateQueries({ queryKey: ['location-events'] });

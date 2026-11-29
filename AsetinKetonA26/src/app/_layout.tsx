@@ -39,7 +39,6 @@ const MENU_ROUTES: Record<MenuKey, Href> = {
   carte: '/map',
   feed: '/feed',
   calendrier: '/calendrier',
-  notes: '/notes',
   profil: '/profil',
 };
 
@@ -47,7 +46,6 @@ const ROUTE_TO_MENU: Record<string, MenuKey> = {
   '/map': 'carte',
   '/feed': 'feed',
   '/calendrier': 'calendrier',
-  '/notes': 'notes',
   '/profil': 'profil',
 };
 
@@ -80,11 +78,7 @@ export default function RootLayout() {
     }
   }, []);
 
-  // `/fil` reste valide pour les anciens liens, mais le menu utilise `/feed`.
-  const active =
-    pathname === '/fil'
-      ? 'feed'
-      : ROUTE_TO_MENU[pathname];
+  const active = ROUTE_TO_MENU[pathname];
   const title = active ? MENU_TITLES[active] : 'Asetin Keton';
 
   return (
