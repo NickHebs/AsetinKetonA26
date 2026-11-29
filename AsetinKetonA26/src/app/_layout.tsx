@@ -38,7 +38,7 @@ const MENU_TITLES: Record<MenuKey, string> = {
 
 const MENU_ROUTES: Record<MenuKey, Href> = {
   carte: '/map',
-  fil: '/fil',
+  feed: '/feed',
   calendrier: '/calendrier',
   notes: '/notes',
   profil: '/profil',
@@ -46,7 +46,7 @@ const MENU_ROUTES: Record<MenuKey, Href> = {
 
 const ROUTE_TO_MENU: Record<string, MenuKey> = {
   '/map': 'carte',
-  '/fil': 'fil',
+  '/feed': 'feed',
   '/calendrier': 'calendrier',
   '/notes': 'notes',
   '/profil': 'profil',
