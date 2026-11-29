@@ -23,6 +23,27 @@ In the output, you'll find options to open the app in a
 - [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
 - [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
 
+## Supabase setup
+
+1. Copy `.env.example` to `.env` in this project folder.
+2. Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env` using your Supabase project URL and publishable key.
+3. Run (or rerun) `supabase/schema.sql` in the SQL Editor of your Supabase project.
+4. Restart Expo with `npx expo start -c` so it loads the environment variables.
+
+Use the client in app code with `getSupabaseClient` from `@/lib/supabase`. For example:
+
+```ts
+import { getSupabaseClient } from '@/lib/supabase';
+
+const { data, error } = await getSupabaseClient()
+  .from('profiles')
+  .select('*');
+```
+
+The `profiles` table is protected by row-level security and requires a signed-in user to read or change their own profile. Never put a Supabase secret or `service_role` key in the app; use only the publishable key.
+
+The home screen can check the connection and create, read, update, and delete a test record without signing in. The CRUD calls are in `@/lib/supabase-crud-test` and use the temporary `supabase_connection_tests` table. Anonymous access is enabled only for this table; anyone with the project URL and publishable key can modify its test rows. Do not store real data there, and remove or secure this policy before production. The `profiles` table remains protected by row-level security.
+
 You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
 ## Get a fresh project
