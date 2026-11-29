@@ -1,8 +1,5 @@
-import DateTimePicker, {
-  DateTimePickerAndroid,
-  type IOSNativeProps,
-} from '@react-native-community/datetimepicker';
-import { useMemo, useState, type ComponentType } from 'react';
+import { DateTimePicker } from '@expo/ui/community/datetime-picker';
+import { useMemo, useState } from 'react';
 import {
   Alert,
   Animated,
@@ -51,6 +48,34 @@ export type LocationFormModalProps = {
 function formatDateTime(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function toDateTimeInput(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function parseDateTimeInput(value: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value.trim());
+
+  if (!match) {
+    return null;
+  }
+
+  const [year, month, day, hour, minute] = match.slice(1).map(Number);
+  const parsed = new Date(year, month - 1, day, hour, minute, 0, 0);
+
+  if (
+    parsed.getFullYear() !== year ||
+    parsed.getMonth() !== month - 1 ||
+    parsed.getDate() !== day ||
+    parsed.getHours() !== hour ||
+    parsed.getMinutes() !== minute
+  ) {
+    return null;
+  }
+
+  return parsed;
 }
 
 type FormProps = {
@@ -118,37 +143,28 @@ function LocationForm({ coordinate, organizationId, location, onClose }: FormPro
       }).panHandlers,
     [translateY, onClose]
   );
+  const [startsAtInput, setStartsAtInput] = useState(() => toDateTimeInput(startsAt));
+  const [endsAtInput, setEndsAtInput] = useState(() => toDateTimeInput(endsAt));
+  const [activePicker, setActivePicker] = useState<'start' | 'end' | null>(null);
 
-  const openAndroidPicker = (kind: 'start' | 'end') => {
-    const initial = kind === 'start' ? startsAt : endsAt;
-    const apply = (date: Date) => {
-      if (kind === 'start') setStartsAt(date);
-      else setEndsAt(date);
-    };
+  const applyDate = (kind: 'start' | 'end', date: Date) => {
+    if (kind === 'start') {
+      setStartsAt(date);
+      setStartsAtInput(toDateTimeInput(date));
+    } else {
+      setEndsAt(date);
+      setEndsAtInput(toDateTimeInput(date));
+    }
+  };
 
-    DateTimePickerAndroid.open({
-      value: initial,
-      mode: 'date',
-      is24Hour: true,
-      onChange: (event, date) => {
-        if (event.type !== 'set' || !date) return;
-        const withDate = new Date(date);
-        withDate.setHours(initial.getHours(), initial.getMinutes(), 0, 0);
-        apply(withDate);
+  const handleInputDateChange = (kind: 'start' | 'end', value: string) => {
+    if (kind === 'start') setStartsAtInput(value);
+    else setEndsAtInput(value);
 
-        DateTimePickerAndroid.open({
-          value: withDate,
-          mode: 'time',
-          is24Hour: true,
-          onChange: (timeEvent, time) => {
-            if (timeEvent.type !== 'set' || !time) return;
-            const final = new Date(withDate);
-            final.setHours(time.getHours(), time.getMinutes(), 0, 0);
-            apply(final);
-          },
-        });
-      },
-    });
+    const parsed = parseDateTimeInput(value);
+    if (parsed) {
+      applyDate(kind, parsed);
+    }
   };
 
   const buildOpeningHours = (): OpeningHours | null => {
@@ -385,39 +401,77 @@ function LocationForm({ coordinate, organizationId, location, onClose }: FormPro
 
         {!isEdit && isEvent ? (
           <View style={styles.eventFields}>
-            {Platform.OS === 'android' ? (
+            {Platform.OS === 'web' ? (
+              <>
+                <ThemedText type="small">Début (AAAA-MM-JJTHH:mm)</ThemedText>
+                <TextInput
+                  style={[
+                    styles.input,
+                    { color: theme.text, borderColor: theme.backgroundSelected },
+                  ]}
+                  value={startsAtInput}
+                  onChangeText={(value) => handleInputDateChange('start', value)}
+                  placeholder="2026-11-29T14:30"
+                  placeholderTextColor={theme.textSecondary}
+                />
+                <ThemedText type="small">Fin (AAAA-MM-JJTHH:mm)</ThemedText>
+                <TextInput
+                  style={[
+                    styles.input,
+                    { color: theme.text, borderColor: theme.backgroundSelected },
+                  ]}
+                  value={endsAtInput}
+                  onChangeText={(value) => handleInputDateChange('end', value)}
+                  placeholder="2026-11-29T15:30"
+                  placeholderTextColor={theme.textSecondary}
+                />
+              </>
+            ) : Platform.OS === 'android' ? (
               <>
                 <Pressable
-                  onPress={() => openAndroidPicker('start')}
+                  onPress={() => setActivePicker('start')}
                   style={[styles.dateButton, { borderColor: theme.backgroundSelected }]}>
                   <ThemedText type="small">Début : {formatDateTime(startsAt)}</ThemedText>
                 </Pressable>
                 <Pressable
-                  onPress={() => openAndroidPicker('end')}
+                  onPress={() => setActivePicker('end')}
                   style={[styles.dateButton, { borderColor: theme.backgroundSelected }]}>
                   <ThemedText type="small">Fin : {formatDateTime(endsAt)}</ThemedText>
                 </Pressable>
+                {activePicker ? (
+                  <DateTimePicker
+                    value={activePicker === 'start' ? startsAt : endsAt}
+                    mode="datetime"
+                    is24Hour
+                    presentation="dialog"
+                    positiveButton={{ label: 'Confirmer' }}
+                    negativeButton={{ label: 'Annuler' }}
+                    onValueChange={(_event, date) => {
+                      applyDate(activePicker, date);
+                      setActivePicker(null);
+                    }}
+                    onDismiss={() => setActivePicker(null)}
+                  />
+                ) : null}
               </>
             ) : (
               <>
                 <ThemedText type="small">Début</ThemedText>
-                <IOSDateTimePicker
+                <DateTimePicker
                   value={startsAt}
                   mode="datetime"
                   display="inline"
-                  onChange={(_event, date) => {
-                    if (date) setStartsAt(date);
-                  }}
+                  locale="fr_CA"
+                  onValueChange={(_event, date) => applyDate('start', date)}
                 />
                 <ThemedText type="small">Fin</ThemedText>
-                <IOSDateTimePicker
+                <DateTimePicker
                   value={endsAt}
                   mode="datetime"
                   display="inline"
+                  locale="fr_CA"
                   minimumDate={startsAt}
-                  onChange={(_event, date) => {
-                    if (date) setEndsAt(date);
-                  }}
+                  onValueChange={(_event, date) => applyDate('end', date)}
                 />
               </>
             )}

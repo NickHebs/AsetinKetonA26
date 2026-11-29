@@ -91,6 +91,8 @@ export default function ProfilScreen() {
     reload();
   }, [reload]);
 
+  const managedOrganization = profile?.managedOrganizations[0] ?? null;
+
   if (isCheckingSession || isLoading) {
     return (
       <ThemedView style={styles.container}>
@@ -204,22 +206,13 @@ export default function ProfilScreen() {
             </View>
 
             <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <ThemedText type="smallBold">Pages gérées</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {countLabel(profile.managedOrganizations.length, 'page', 'pages')}
-                </ThemedText>
-              </View>
-              {profile.managedOrganizations.length === 0 ? (
+              <ThemedText type="smallBold">Page gérée</ThemedText>
+              {managedOrganization ? (
+                <OrganizationRow organization={managedOrganization} isManager />
+              ) : (
                 <ThemedText type="small" themeColor="textSecondary">
                   Tu ne gères aucune page pour le moment.
                 </ThemedText>
-              ) : (
-                <View style={styles.orgList}>
-                  {profile.managedOrganizations.map((organization) => (
-                    <OrganizationRow key={organization.id} organization={organization} isManager />
-                  ))}
-                </View>
               )}
             </View>
 
