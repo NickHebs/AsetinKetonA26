@@ -1,8 +1,5 @@
-import DateTimePicker, {
-  DateTimePickerAndroid,
-  type IOSNativeProps,
-} from '@react-native-community/datetimepicker';
-import { useMemo, useState, type ComponentType } from 'react';
+import { DateTimePicker } from '@expo/ui/community/datetime-picker';
+import { useMemo, useState } from 'react';
 import {
   Alert,
   Animated,
@@ -18,7 +15,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  initialWindowMetrics,
+  SafeAreaProvider,
+  SafeAreaView,
+} from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -26,11 +27,17 @@ import { Spacing } from '@/constants/theme';
 import { useLocations } from '@/features/map/hooks';
 import { useTheme } from '@/hooks/use-theme';
 import type { CalendarOrganization } from '@/lib/calendar';
+import {
+  formatDateTime,
+  parseDateTimeInput,
+  toDateTimeInput,
+} from '@/lib/datetime';
+import { keyboardDismissProps } from '@/lib/keyboard';
 
 import { fromDateKey, toLocalDateTime } from './date-utils';
 import { useCreateCalendarEvent } from './hooks';
 
-const IOSDateTimePicker = DateTimePicker as unknown as ComponentType<IOSNativeProps>;
+type DateKind = 'start' | 'end';
 
 export type EventFormModalProps = {
   visible: boolean;
@@ -40,11 +47,6 @@ export type EventFormModalProps = {
   onClose: () => void;
   onCreated: () => void | Promise<void>;
 };
-
-function formatDateTime(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
 
 export default function EventFormModal({
   visible,
@@ -59,18 +61,16 @@ export default function EventFormModal({
   }
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      statusBarTranslucent
-      onRequestClose={onClose}>
-      <EventForm
-        key={session}
-        initialDate={initialDate}
-        organizations={organizations}
-        onClose={onClose}
-        onCreated={onCreated}
-      />
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+        <EventForm
+          key={session}
+          initialDate={initialDate}
+          organizations={organizations}
+          onClose={onClose}
+          onCreated={onCreated}
+        />
+      </SafeAreaProvider>
     </Modal>
   );
 }
@@ -101,6 +101,9 @@ function EventForm({ initialDate, organizations, onClose, onCreated }: FormProps
     date.setHours(10, 0, 0, 0);
     return date;
   });
+  const [startsAtText, setStartsAtText] = useState(() => toDateTimeInput(startsAt));
+  const [endsAtText, setEndsAtText] = useState(() => toDateTimeInput(endsAt));
+  const [activePicker, setActivePicker] = useState<DateKind | null>(null);
   const [locationId, setLocationId] = useState<string | null>(null);
   const [hasLocation, setHasLocation] = useState(false);
 
@@ -131,36 +134,32 @@ function EventForm({ initialDate, organizations, onClose, onCreated }: FormProps
     [translateY, onClose]
   );
 
-  const openPicker = (kind: 'start' | 'end') => {
-    const initial = kind === 'start' ? startsAt : endsAt;
-    const apply = (date: Date) => {
-      if (kind === 'start') setStartsAt(date);
-      else setEndsAt(date);
-    };
+  const applyDate = (kind: DateKind, date: Date | null | undefined) => {
+    if (!date || Number.isNaN(date.getTime())) {
+      return;
+    }
 
-    DateTimePickerAndroid.open({
-      value: initial,
-      mode: 'date',
-      is24Hour: true,
-      onChange: (event, date) => {
-        if (event.type !== 'set' || !date) return;
-        const withDate = new Date(date);
-        withDate.setHours(initial.getHours(), initial.getMinutes(), 0, 0);
-        apply(withDate);
+    const text = toDateTimeInput(date);
+    if (kind === 'start') {
+      setStartsAt(date);
+      setStartsAtText(text);
+    } else {
+      setEndsAt(date);
+      setEndsAtText(text);
+    }
+  };
 
-        DateTimePickerAndroid.open({
-          value: withDate,
-          mode: 'time',
-          is24Hour: true,
-          onChange: (timeEvent, time) => {
-            if (timeEvent.type !== 'set' || !time) return;
-            const final = new Date(withDate);
-            final.setHours(time.getHours(), time.getMinutes(), 0, 0);
-            apply(final);
-          },
-        });
-      },
-    });
+  const handleInputDateChange = (kind: DateKind, value: string) => {
+    if (kind === 'start') {
+      setStartsAtText(value);
+    } else {
+      setEndsAtText(value);
+    }
+
+    const parsed = parseDateTimeInput(value);
+    if (parsed) {
+      applyDate(kind, parsed);
+    }
   };
 
   const availableLocations = locations.filter(
@@ -207,10 +206,12 @@ function EventForm({ initialDate, organizations, onClose, onCreated }: FormProps
     }
   };
 
+  const inputStyle = [styles.input, { color: theme.text, borderColor: theme.backgroundSelected }];
+
   return (
     <Animated.View style={[styles.animated, { transform: [{ translateY }] }]}>
       <ThemedView type="background" style={styles.container}>
-        <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+        <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
           <View style={styles.dragZone} {...panHandlers}>
             <View style={styles.dragHandle} />
             <View style={styles.header}>
@@ -229,6 +230,7 @@ function EventForm({ initialDate, organizations, onClose, onCreated }: FormProps
           <ScrollView
             contentContainerStyle={styles.form}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}>
             {organizations.length > 1 ? (
               <>
@@ -268,7 +270,8 @@ function EventForm({ initialDate, organizations, onClose, onCreated }: FormProps
 
             <ThemedText type="small">Titre *</ThemedText>
             <TextInput
-              style={[styles.input, { color: theme.text, borderColor: theme.backgroundSelected }]}
+              {...keyboardDismissProps}
+              style={inputStyle}
               value={title}
               onChangeText={setTitle}
               placeholder="Ex. Café-rencontre de la rentrée"
@@ -277,11 +280,8 @@ function EventForm({ initialDate, organizations, onClose, onCreated }: FormProps
 
             <ThemedText type="small">Description</ThemedText>
             <TextInput
-              style={[
-                styles.input,
-                styles.multiline,
-                { color: theme.text, borderColor: theme.backgroundSelected },
-              ]}
+              {...keyboardDismissProps}
+              style={[...inputStyle, styles.multiline]}
               value={description}
               onChangeText={setDescription}
               multiline
@@ -290,39 +290,92 @@ function EventForm({ initialDate, organizations, onClose, onCreated }: FormProps
             />
 
             <ThemedText type="small">Début</ThemedText>
-            {Platform.OS === 'android' ? (
-              <Pressable
-                onPress={() => openPicker('start')}
-                style={[styles.dateButton, { borderColor: theme.backgroundSelected }]}>
-                <ThemedText type="small">{formatDateTime(startsAt)}</ThemedText>
-              </Pressable>
+            {Platform.OS === 'web' ? (
+              <TextInput
+                {...keyboardDismissProps}
+                style={inputStyle}
+                value={startsAtText}
+                onChangeText={(value) => handleInputDateChange('start', value)}
+                placeholder="2026-11-29T09:00"
+                placeholderTextColor={theme.textSecondary}
+                autoCorrect={false}
+              />
+            ) : Platform.OS === 'android' ? (
+              <>
+                <Pressable
+                  onPress={() => setActivePicker('start')}
+                  style={[styles.dateButton, { borderColor: theme.backgroundSelected }]}>
+                  <ThemedText type="small">Début : {formatDateTime(startsAt)}</ThemedText>
+                </Pressable>
+                {activePicker === 'start' ? (
+                  <DateTimePicker
+                    value={startsAt}
+                    mode="datetime"
+                    is24Hour
+                    presentation="dialog"
+                    positiveButton={{ label: 'Confirmer' }}
+                    negativeButton={{ label: 'Annuler' }}
+                    onValueChange={(_event, date) => {
+                      applyDate('start', date);
+                      setActivePicker(null);
+                    }}
+                    onDismiss={() => setActivePicker(null)}
+                  />
+                ) : null}
+              </>
             ) : (
-              <IOSDateTimePicker
+              <DateTimePicker
                 value={startsAt}
                 mode="datetime"
                 display="inline"
-                onChange={(_event, date) => {
-                  if (date) setStartsAt(date);
-                }}
+                locale="fr_CA"
+                onValueChange={(_event, date) => applyDate('start', date)}
               />
             )}
 
             <ThemedText type="small">Fin</ThemedText>
-            {Platform.OS === 'android' ? (
-              <Pressable
-                onPress={() => openPicker('end')}
-                style={[styles.dateButton, { borderColor: theme.backgroundSelected }]}>
-                <ThemedText type="small">{formatDateTime(endsAt)}</ThemedText>
-              </Pressable>
+            {Platform.OS === 'web' ? (
+              <TextInput
+                {...keyboardDismissProps}
+                style={inputStyle}
+                value={endsAtText}
+                onChangeText={(value) => handleInputDateChange('end', value)}
+                placeholder="2026-11-29T10:00"
+                placeholderTextColor={theme.textSecondary}
+                autoCorrect={false}
+              />
+            ) : Platform.OS === 'android' ? (
+              <>
+                <Pressable
+                  onPress={() => setActivePicker('end')}
+                  style={[styles.dateButton, { borderColor: theme.backgroundSelected }]}>
+                  <ThemedText type="small">Fin : {formatDateTime(endsAt)}</ThemedText>
+                </Pressable>
+                {activePicker === 'end' ? (
+                  <DateTimePicker
+                    value={endsAt}
+                    mode="datetime"
+                    is24Hour
+                    presentation="dialog"
+                    minimumDate={startsAt}
+                    positiveButton={{ label: 'Confirmer' }}
+                    negativeButton={{ label: 'Annuler' }}
+                    onValueChange={(_event, date) => {
+                      applyDate('end', date);
+                      setActivePicker(null);
+                    }}
+                    onDismiss={() => setActivePicker(null)}
+                  />
+                ) : null}
+              </>
             ) : (
-              <IOSDateTimePicker
+              <DateTimePicker
                 value={endsAt}
                 mode="datetime"
                 display="inline"
+                locale="fr_CA"
                 minimumDate={startsAt}
-                onChange={(_event, date) => {
-                  if (date) setEndsAt(date);
-                }}
+                onValueChange={(_event, date) => applyDate('end', date)}
               />
             )}
 
@@ -368,7 +421,8 @@ function EventForm({ initialDate, organizations, onClose, onCreated }: FormProps
 
             <ThemedText type="small">URL de l’image</ThemedText>
             <TextInput
-              style={[styles.input, { color: theme.text, borderColor: theme.backgroundSelected }]}
+              {...keyboardDismissProps}
+              style={inputStyle}
               value={coverUrl}
               onChangeText={setCoverUrl}
               keyboardType="url"
@@ -422,7 +476,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: Spacing.three,
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.four,
+    paddingBottom: Spacing.two,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#00000020',
   },

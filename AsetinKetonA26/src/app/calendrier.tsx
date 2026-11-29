@@ -10,30 +10,22 @@ import {
   View,
   type SectionListData,
 } from 'react-native';
-import {
-  CalendarProvider,
-  LocaleConfig,
-  Timeline,
-  WeekCalendar,
-  type CalendarProps,
-  type TimelineEventProps,
-} from 'react-native-calendars';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AuthModal } from '@/components/auth/auth-modal';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import DayTimeline from '@/features/calendar/DayTimeline';
 import EventCard from '@/features/calendar/EventCard';
 import EventFormModal from '@/features/calendar/EventFormModal';
+import WeekDayStrip from '@/features/calendar/WeekDayStrip';
 import {
   addDays,
-  eachDayKey,
   formatDayLabel,
   fromDateKey,
   startOfWeek,
   toDateKey,
-  toLocalDateTime,
 } from '@/features/calendar/date-utils';
 import { useCalendarAccess, useCalendarEvents } from '@/features/calendar/hooks';
 import { useAuthSession } from '@/hooks/use-auth-session';
@@ -41,49 +33,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { formatErrorMessage } from '@/lib/format';
 import type { CalendarEvent, CalendarRange } from '@/lib/calendar';
 
-LocaleConfig.locales.fr = {
-  monthNames: [
-    'Janvier',
-    'Février',
-    'Mars',
-    'Avril',
-    'Mai',
-    'Juin',
-    'Juillet',
-    'Août',
-    'Septembre',
-    'Octobre',
-    'Novembre',
-    'Décembre',
-  ],
-  monthNamesShort: [
-    'Janv.',
-    'Févr.',
-    'Mars',
-    'Avr.',
-    'Mai',
-    'Juin',
-    'Juil.',
-    'Août',
-    'Sept.',
-    'Oct.',
-    'Nov.',
-    'Déc.',
-  ],
-  dayNames: ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'],
-  dayNamesShort: ['Dim.', 'Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.'],
-  today: "Aujourd'hui",
-};
-LocaleConfig.defaultLocale = 'fr';
-
 type ViewMode = 'jour' | 'semaine';
-
-type MarkValue = {
-  marked?: boolean;
-  dotColor?: string;
-  selected?: boolean;
-  selectedColor?: string;
-};
 
 export default function CalendrierScreen() {
   const theme = useTheme();
@@ -115,42 +65,6 @@ export default function CalendrierScreen() {
     setSelectedDate(toDateKey(addDays(fromDateKey(selectedDate), direction * step)));
   };
 
-  const timelineEvents = useMemo<TimelineEventProps[]>(
-    () =>
-      events
-        .filter((event) => toDateKey(new Date(event.startsAt)) === selectedDate)
-        .map((event) => {
-          const start = new Date(event.startsAt);
-          const end = event.endsAt
-            ? new Date(event.endsAt)
-            : new Date(start.getTime() + 60 * 60 * 1000);
-          return {
-            id: event.id,
-            title: event.title,
-            start: toLocalDateTime(start),
-            end: toLocalDateTime(end),
-            color: '#1D4ED8',
-          };
-        }),
-    [events, selectedDate]
-  );
-
-  const markedDates = useMemo(() => {
-    const marks: Record<string, MarkValue> = {};
-
-    for (const event of events) {
-      const startKey = toDateKey(new Date(event.startsAt));
-      const endKey = event.endsAt ? toDateKey(new Date(event.endsAt)) : startKey;
-
-      for (const key of eachDayKey(startKey, endKey)) {
-        marks[key] = { ...marks[key], marked: true, dotColor: '#1D4ED8' };
-      }
-    }
-
-    marks[selectedDate] = { ...marks[selectedDate], selected: true, selectedColor: '#1D4ED8' };
-    return marks as CalendarProps['markedDates'];
-  }, [events, selectedDate]);
-
   const sections = useMemo(() => {
     const days =
       mode === 'jour'
@@ -171,22 +85,6 @@ export default function CalendrierScreen() {
       .map((day) => ({ title: formatDayLabel(day), data: grouped.get(day) ?? [] }))
       .filter((section) => section.data.length > 0);
   }, [events, mode, selectedDate]);
-
-  const calendarTheme = useMemo(
-    () => ({
-      calendarBackground: theme.background,
-      textSectionTitleColor: theme.textSecondary,
-      selectedDayBackgroundColor: '#1D4ED8',
-      selectedDayTextColor: '#FFFFFF',
-      todayTextColor: '#1D4ED8',
-      dayTextColor: theme.text,
-      textDisabledColor: theme.textSecondary,
-      dotColor: '#1D4ED8',
-      arrowColor: theme.text,
-      monthTextColor: theme.text,
-    }),
-    [theme]
-  );
 
   const renderItem = useCallback(
     ({ item }: { item: CalendarEvent }) => <EventCard event={item} />,
@@ -352,32 +250,20 @@ export default function CalendrierScreen() {
 
         {mode === 'jour' ? (
           <ThemedView type="backgroundElement" style={styles.timeline}>
-            <Timeline
+            <DayTimeline
               date={selectedDate}
-              events={timelineEvents}
-              start={7}
-              end={22}
-              format24h
-              showNowIndicator
-              scrollToFirst
-              theme={calendarTheme}
+              events={events}
+              startHour={7}
+              endHour={22}
               onEventPress={(event) => Alert.alert(event.title)}
             />
           </ThemedView>
         ) : (
-          <CalendarProvider
-            date={selectedDate}
-            onDateChanged={(date) => setSelectedDate(date)}
-            theme={calendarTheme}>
-            <WeekCalendar
-              current={selectedDate}
-              firstDay={1}
-              hideExtraDays
-              markedDates={markedDates}
-              theme={calendarTheme}
-              onDayPress={(day) => setSelectedDate(day.dateString)}
-            />
-          </CalendarProvider>
+          <WeekDayStrip
+            selectedDate={selectedDate}
+            events={events}
+            onSelectDate={setSelectedDate}
+          />
         )}
 
         <SectionList
