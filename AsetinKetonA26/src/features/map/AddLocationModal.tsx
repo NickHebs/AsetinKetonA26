@@ -13,14 +13,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
-<<<<<<< Updated upstream
-=======
 import {
   initialWindowMetrics,
   SafeAreaProvider,
   SafeAreaView,
 } from 'react-native-safe-area-context';
->>>>>>> Stashed changes
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';

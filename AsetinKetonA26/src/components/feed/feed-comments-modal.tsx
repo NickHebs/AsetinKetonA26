@@ -3,11 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-<<<<<<< Updated upstream
   KeyboardAvoidingView,
-=======
-  Keyboard,
->>>>>>> Stashed changes
   Modal,
   Platform,
   Pressable,
