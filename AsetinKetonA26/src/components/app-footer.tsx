@@ -6,11 +6,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-<<<<<<< Updated upstream
-export type MenuKey = 'carte' | 'fil' | 'calendrier' | 'notes' | 'profil';
-=======
-export type MenuKey = 'carte' | 'feed' | 'calendrier' | 'profil';
->>>>>>> Stashed changes
+export type MenuKey = 'carte' | 'fil' | 'calendrier' | 'profil';
 
 export type AppFooterProps = {
   /** Entrée actuellement sélectionnée. */
@@ -22,8 +18,8 @@ export type AppFooterProps = {
 const MENU_ITEMS = [
   { key: 'carte', label: 'Carte', icon: { ios: 'map', android: 'map', web: 'map' } },
   {
-    key: 'fil',
-    label: 'Fil',
+    key: 'feed',
+    label: 'Feed',
     icon: { ios: 'list.bullet', android: 'dynamic_feed', web: 'dynamic_feed' },
   },
   {

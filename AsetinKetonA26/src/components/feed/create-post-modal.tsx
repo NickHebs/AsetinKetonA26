@@ -202,7 +202,7 @@ export function CreatePostModal({
                 <TextInput
                   value={body}
                   onChangeText={setBody}
-                  placeholder="Ajoute des détails pour les étudiants..."
+                  placeholder="Ajoute des détails pour la communauté..."
                   placeholderTextColor={theme.textSecondary}
                   multiline
                   maxLength={2000}

@@ -1,3 +1,5 @@
+import { File as ExpoFile } from 'expo-file-system';
+
 import { getSupabaseClient } from '@/lib/supabase';
 
 export type ManagedOrganization = {
@@ -83,21 +85,9 @@ async function uploadImage(
   const path = `${userId}/${Date.now()}-${index}-${Math.random().toString(36).slice(2, 8)}.${extension}`;
   const contentType = image.mimeType || 'image/jpeg';
 
-  let body: Blob | FormData;
-
-  if (image.file) {
-    // Sur le web, expo-image-picker fournit un vrai File.
-    body = image.file;
-  } else {
-    // Sur mobile, FormData avec { uri } est lu par le fetch de React Native.
-    const formData = new FormData();
-    formData.append('file', {
-      uri: image.uri,
-      name: `post-${index}.${extension}`,
-      type: contentType,
-    } as unknown as Blob);
-    body = formData;
-  }
+  // Sur mobile, `File` sait lire l'URI locale et est envoyé en binaire par expo/fetch.
+  // Sur le web, expo-image-picker fournit déjà un vrai Blob/File.
+  const body = image.file ?? (new ExpoFile(image.uri) as unknown as Blob);
 
   const { error } = await supabase.storage.from('media').upload(path, body, {
     contentType,
