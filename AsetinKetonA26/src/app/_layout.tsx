@@ -20,7 +20,6 @@ const MENU_TITLES: Record<MenuKey, string> = {
   carte: 'Carte',
   fil: 'Fil',
   calendrier: 'Calendrier',
-  notes: 'Notes',
   profil: 'Profil',
 };
 
