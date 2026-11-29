@@ -79,11 +79,7 @@ export default function RootLayout() {
     }
   }, []);
 
-  // `/fil` reste valide pour les anciens liens, mais le menu utilise `/feed`.
-  const active =
-    pathname === '/fil'
-      ? 'feed'
-      : ROUTE_TO_MENU[pathname];
+  const active = ROUTE_TO_MENU[pathname];
   const title = active ? MENU_TITLES[active] : 'Asetin Keton';
 
   return (

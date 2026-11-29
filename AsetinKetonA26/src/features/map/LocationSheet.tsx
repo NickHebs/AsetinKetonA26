@@ -1,28 +1,28 @@
 import { Image } from 'expo-image';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-import { useLocationEvents } from './hooks';
-import { asCategory, CATEGORY_COLORS, CATEGORY_LABELS, type Location } from './types';
+import { useDeleteLocation, useLocationEvents } from './hooks';
+import {
+  asCategory,
+  canManageLocation,
+  CATEGORY_COLORS,
+  CATEGORY_LABELS,
+  OPENING_DAYS,
+  type Location,
+  type Profile,
+} from './types';
 
 export type LocationSheetProps = {
   location: Location;
+  profile: Profile | null;
+  onEdit: () => void;
   onClose: () => void;
 };
-
-const DAYS = [
-  { key: 'lun', label: 'Lundi' },
-  { key: 'mar', label: 'Mardi' },
-  { key: 'mer', label: 'Mercredi' },
-  { key: 'jeu', label: 'Jeudi' },
-  { key: 'ven', label: 'Vendredi' },
-  { key: 'sam', label: 'Samedi' },
-  { key: 'dim', label: 'Dimanche' },
-];
 
 const MONTHS = [
   'janv.',
@@ -51,13 +51,48 @@ function formatHours(value: unknown): string {
   return value.trim().toLowerCase() === 'closed' ? 'Fermé' : value;
 }
 
-export default function LocationSheet({ location, onClose }: LocationSheetProps) {
+export default function LocationSheet({
+  location,
+  profile,
+  onEdit,
+  onClose,
+}: LocationSheetProps) {
   const theme = useTheme();
   const { data: events = [] } = useLocationEvents(location.id);
+  const deleteMutation = useDeleteLocation();
   const category = asCategory(location.category);
   const hours = location.opening_hours ?? {};
   const hasHours = Object.keys(hours).length > 0;
   const organization = location.organizations;
+  const canManage = canManageLocation(profile, location);
+
+  const confirmDelete = () => {
+    Alert.alert(
+      'Supprimer ce lieu ?',
+      'Cette action est irréversible. Les événements liés seront conservés sans lieu.',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Supprimer',
+          style: 'destructive',
+          onPress: () => {
+            void deleteMutation
+              .mutateAsync(location.id)
+              .then(() => {
+                Alert.alert('Lieu supprimé', 'Le lieu a été retiré de la carte.');
+                onClose();
+              })
+              .catch((error: unknown) => {
+                Alert.alert(
+                  "Impossible de supprimer le lieu",
+                  error instanceof Error ? error.message : 'Erreur inconnue.'
+                );
+              });
+          },
+        },
+      ]
+    );
+  };
 
   return (
     <ThemedView
@@ -119,7 +154,7 @@ export default function LocationSheet({ location, onClose }: LocationSheetProps)
         {hasHours ? (
           <View style={styles.section}>
             <ThemedText type="smallBold">Heures d’ouverture</ThemedText>
-            {DAYS.map((day) => (
+            {OPENING_DAYS.map((day) => (
               <View key={day.key} style={styles.hoursRow}>
                 <ThemedText type="small">{day.label}</ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
@@ -147,6 +182,28 @@ export default function LocationSheet({ location, onClose }: LocationSheetProps)
             ))
           )}
         </View>
+
+        {canManage ? (
+          <View style={styles.actions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Modifier le lieu"
+              onPress={onEdit}
+              style={styles.editButton}>
+              <ThemedText type="small">Modifier</ThemedText>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Supprimer le lieu"
+              disabled={deleteMutation.isPending}
+              onPress={confirmDelete}
+              style={styles.deleteButton}>
+              <Text style={styles.deleteButtonText}>
+                {deleteMutation.isPending ? 'Suppression…' : 'Supprimer'}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
       </ScrollView>
     </ThemedView>
   );
@@ -228,5 +285,30 @@ const styles = StyleSheet.create({
   event: {
     gap: 2,
     paddingVertical: Spacing.one,
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: Spacing.two,
+    marginTop: Spacing.three,
+  },
+  editButton: {
+    flex: 1,
+    alignItems: 'center',
+    borderRadius: Spacing.two,
+    borderWidth: 1,
+    borderColor: '#B0B4BA',
+    paddingVertical: Spacing.two,
+  },
+  deleteButton: {
+    flex: 1,
+    alignItems: 'center',
+    borderRadius: Spacing.two,
+    backgroundColor: '#B91C1C',
+    paddingVertical: Spacing.two,
+  },
+  deleteButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
   },
 });

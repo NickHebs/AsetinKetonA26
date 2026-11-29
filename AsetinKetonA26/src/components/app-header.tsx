@@ -18,7 +18,7 @@ export type AppHeaderProps = {
 
 export function AppHeader({
   title,
-  logoSource = require('@/assets/images/icon.png'),
+  logoSource = require('@/assets/expo.icon/Assets/pin_UL(1).svg'),
   rightAction,
 }: AppHeaderProps) {
   const theme = useTheme();
