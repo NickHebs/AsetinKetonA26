@@ -39,15 +39,14 @@ const MENU_ROUTES: Record<MenuKey, Href> = {
   carte: '/map',
   feed: '/feed',
   calendrier: '/calendrier',
-  notes: '/notes',
   profil: '/profil',
 };
 
 const ROUTE_TO_MENU: Record<string, MenuKey> = {
+  '/': 'carte',
   '/map': 'carte',
   '/feed': 'feed',
   '/calendrier': 'calendrier',
-  '/notes': 'notes',
   '/profil': 'profil',
 };
 
