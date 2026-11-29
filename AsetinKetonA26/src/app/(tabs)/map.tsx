@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -9,6 +9,7 @@ import CampusMap from '@/features/map/CampusMap';
 import LocationFormModal from '@/features/map/LocationFormModal';
 import LocationSheet from '@/features/map/LocationSheet';
 import { useLocations, useProfile } from '@/features/map/hooks';
+import { useDeviceLocation } from '@/features/map/useDeviceLocation';
 import {
   CAMPUS_CENTER,
   canAddLocations,
@@ -26,7 +27,9 @@ export default function MapScreen() {
   const [editingLocation, setEditingLocation] = useState<Location | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [formSession, setFormSession] = useState(0);
+  const [recenterToken, setRecenterToken] = useState(0);
 
+  const deviceLocation = useDeviceLocation(true);
   const canAdd = canAddLocations(profile);
   const selected = locations.find((location) => location.id === selectedId) ?? null;
 
@@ -49,6 +52,35 @@ export default function MapScreen() {
     openForm(coordinate);
   };
 
+  const handleLocate = () => {
+    if (deviceLocation.status === 'denied') {
+      Alert.alert(
+        'Localisation refusée',
+        'Autorise la localisation pour afficher ta position sur la carte.',
+        [
+          { text: 'Annuler', style: 'cancel' },
+          { text: 'Réessayer', onPress: () => void deviceLocation.refresh() },
+          { text: 'Réglages', onPress: () => void Linking.openSettings() },
+        ]
+      );
+      return;
+    }
+
+    if (deviceLocation.status === 'unavailable') {
+      Alert.alert(
+        'Localisation indisponible',
+        'Active les services de localisation du téléphone, puis réessaie.',
+        [
+          { text: 'Annuler', style: 'cancel' },
+          { text: 'Réessayer', onPress: () => void deviceLocation.refresh() },
+        ]
+      );
+      return;
+    }
+
+    setRecenterToken((value) => value + 1);
+  };
+
   const handleEdit = (location: Location) => {
     openForm(
       { latitude: location.latitude, longitude: location.longitude },
@@ -66,6 +98,9 @@ export default function MapScreen() {
         onDeselect={() => setSelectedId(null)}
         onLongPress={handleLongPress}
         onRegionChangeComplete={setCenter}
+        deviceLocation={deviceLocation.coordinate}
+        recenterToken={recenterToken}
+        onDeviceLocationPress={handleLocate}
       />
 
       {isPending ? (
@@ -98,6 +133,14 @@ export default function MapScreen() {
           <Text style={styles.fabText}>+</Text>
         </Pressable>
       ) : null}
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Ma position"
+        onPress={handleLocate}
+        style={[styles.locateFab, !canAdd && styles.locateFabAlone]}>
+        <Text style={styles.fabText}>⌖</Text>
+      </Pressable>
 
       <LocationFormModal
         visible={modalVisible}
@@ -142,5 +185,23 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 28,
     lineHeight: 30,
+  },
+  locateFab: {
+    position: 'absolute',
+    top: Spacing.two + 56,
+    right: Spacing.two,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#DC2626',
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 4,
+    shadowColor: '#000000',
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+  },
+  locateFabAlone: {
+    top: Spacing.two,
   },
 });

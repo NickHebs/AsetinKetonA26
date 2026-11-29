@@ -34,8 +34,6 @@ import {
   type OpeningHours,
 } from './types';
 
-const IOSDateTimePicker = DateTimePicker as unknown as ComponentType<IOSNativeProps>;
-
 export type LocationFormModalProps = {
   visible: boolean;
   session: number;

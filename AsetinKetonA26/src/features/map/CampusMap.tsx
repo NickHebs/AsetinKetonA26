@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import MapView, {
   Marker,
@@ -9,6 +9,7 @@ import MapView, {
   type Region,
 } from 'react-native-maps';
 
+import DeviceLocationMarker from './DeviceLocationMarker';
 import {
   asCategory,
   CAMPUS_CENTER,
@@ -26,6 +27,9 @@ export type CampusMapProps = {
   onDeselect: () => void;
   onLongPress: (coordinate: Coordinate) => void;
   onRegionChangeComplete: (center: Coordinate) => void;
+  deviceLocation?: Coordinate | null;
+  recenterToken?: number;
+  onDeviceLocationPress?: () => void;
 };
 
 export default function CampusMap({
@@ -36,8 +40,21 @@ export default function CampusMap({
   onDeselect,
   onLongPress,
   onRegionChangeComplete,
+  deviceLocation = null,
+  recenterToken = 0,
+  onDeviceLocationPress,
 }: CampusMapProps) {
   const mapRef = useRef<MapView | null>(null);
+  const lastRecenterToken = useRef(0);
+
+  useEffect(() => {
+    if (!recenterToken || recenterToken === lastRecenterToken.current || !deviceLocation) return;
+    lastRecenterToken.current = recenterToken;
+    mapRef.current?.animateCamera(
+      { center: deviceLocation, zoom: 16 },
+      { duration: 500 }
+    );
+  }, [recenterToken, deviceLocation]);
 
   const handleMarkerPress = async (location: Location) => {
     const camera = await mapRef.current?.getCamera();
@@ -84,6 +101,7 @@ export default function CampusMap({
           longitudeDelta: CAMPUS_DELTA,
         }}
         mapType={Platform.OS === 'android' ? 'none' : 'standard'}
+        showsUserLocation={false}
         onPress={handlePress}
         onLongPress={handleLongPress}
         onRegionChangeComplete={handleRegionChangeComplete}>
@@ -113,6 +131,12 @@ export default function CampusMap({
             title="Nouveau lieu"
           />
         )}
+        {deviceLocation ? (
+          <DeviceLocationMarker
+            coordinate={deviceLocation}
+            onPress={onDeviceLocationPress}
+          />
+        ) : null}
       </MapView>
       <View style={styles.attribution} pointerEvents="none">
         <Text style={styles.attributionText}>© OpenStreetMap contributors</Text>
