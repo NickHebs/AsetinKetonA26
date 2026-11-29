@@ -26,6 +26,7 @@ export type CampusMapProps = {
   onDeselect: () => void;
   onLongPress: (coordinate: Coordinate) => void;
   onRegionChangeComplete: (center: Coordinate) => void;
+  scrollEnabled?: boolean;
 };
 
 export default function CampusMap({
@@ -36,6 +37,7 @@ export default function CampusMap({
   onDeselect,
   onLongPress,
   onRegionChangeComplete,
+  scrollEnabled = true,
 }: CampusMapProps) {
   const mapRef = useRef<MapView | null>(null);
 
@@ -86,7 +88,8 @@ export default function CampusMap({
         mapType={Platform.OS === 'android' ? 'none' : 'standard'}
         onPress={handlePress}
         onLongPress={handleLongPress}
-        onRegionChangeComplete={handleRegionChangeComplete}>
+        onRegionChangeComplete={handleRegionChangeComplete}
+        scrollEnabled={scrollEnabled}>
         <UrlTile
           urlTemplate="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
           maximumZ={19}
