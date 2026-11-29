@@ -1,5 +1,6 @@
 import { Image, type ImageProps } from 'expo-image';
-import { StyleSheet } from 'react-native';
+import type { ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -11,11 +12,14 @@ export type AppHeaderProps = {
   title: string;
   /** Logo personnalisé. Par défaut, l'icône de l'application. */
   logoSource?: ImageProps['source'];
+  /** Action facultative à droite (ex : administration). */
+  rightAction?: ReactNode;
 };
 
 export function AppHeader({
   title,
   logoSource = require('@/assets/images/icon.png'),
+  rightAction,
 }: AppHeaderProps) {
   const theme = useTheme();
 
@@ -32,6 +36,7 @@ export function AppHeader({
       <ThemedText type="smallBold" style={styles.title}>
         {title}
       </ThemedText>
+      {rightAction ? <View style={styles.action}>{rightAction}</View> : null}
     </ThemedView>
   );
 }
@@ -55,5 +60,8 @@ const styles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 24,
     fontWeight: '600',
+  },
+  action: {
+    marginLeft: 'auto',
   },
 });

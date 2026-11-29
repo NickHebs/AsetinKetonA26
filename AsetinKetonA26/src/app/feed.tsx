@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useState } from 'react';
 import {
@@ -9,7 +8,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AuthModal } from '@/components/auth/auth-modal';
 import { CreatePostModal } from '@/components/feed/create-post-modal';
@@ -17,17 +16,14 @@ import { FeedCommentsModal } from '@/components/feed/feed-comments-modal';
 import { FeedPostCard } from '@/components/feed/feed-post-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useFeed } from '@/hooks/use-feed';
 import { useManagedOrganizations } from '@/hooks/use-managed-organizations';
 import { useTheme } from '@/hooks/use-theme';
-import { signOut } from '@/lib/auth';
 import type { FeedPost } from '@/lib/feed';
-import { formatErrorMessage } from '@/lib/format';
 
 export default function FeedScreen() {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const {
     posts,
     isAuthenticated,
@@ -45,36 +41,13 @@ export default function FeedScreen() {
   const [activePost, setActivePost] = useState<FeedPost | null>(null);
   const [isAuthModalVisible, setIsAuthModalVisible] = useState(false);
   const [isCreateModalVisible, setIsCreateModalVisible] = useState(false);
-  const [isSigningOut, setIsSigningOut] = useState(false);
-  const [localError, setLocalError] = useState<string | null>(null);
-  const bannerError = error ?? localError;
 
   const handleAuthSuccess = useCallback(async () => {
-    setLocalError(null);
     await refresh();
-  }, [refresh]);
-
-  const handleSignOut = useCallback(async () => {
-    setIsSigningOut(true);
-    setLocalError(null);
-
-    try {
-      const result = await signOut();
-      if (result.error) {
-        setLocalError(result.error);
-        return;
-      }
-      await refresh();
-    } catch (signOutError) {
-      setLocalError(formatErrorMessage(signOutError));
-    } finally {
-      setIsSigningOut(false);
-    }
   }, [refresh]);
 
   const dismissError = useCallback(() => {
     clearError();
-    setLocalError(null);
   }, [clearError]);
 
   const renderItem = useCallback(
@@ -91,13 +64,38 @@ export default function FeedScreen() {
   const listHeader = useCallback(
     () => (
       <View style={styles.listHeader}>
-        <ThemedText type="subtitle">Feed</ThemedText>
+        {managedOrganizations.length > 0 ? (
+          <Pressable
+            onPress={() => setIsCreateModalVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Créer un post"
+            style={({ pressed }) => [styles.composerCard, pressed && styles.pressed]}>
+            <SymbolView
+              name={{ ios: 'plus.circle.fill', android: 'add_circle', web: 'add_circle' }}
+              tintColor={theme.text}
+              size={30}
+            />
+            <View style={styles.composerText}>
+              <ThemedText type="smallBold">Créer un post</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {managedOrganizations.length === 1
+                  ? `Publier pour ${managedOrganizations[0].name}`
+                  : `Publier pour l’une de tes ${managedOrganizations.length} pages`}
+              </ThemedText>
+            </View>
+            <SymbolView
+              name={{ ios: 'chevron.right', android: 'arrow_forward', web: 'arrow_forward' }}
+              tintColor={theme.textSecondary}
+              size={18}
+            />
+          </Pressable>
+        ) : null}
         <ThemedText type="small" themeColor="textSecondary">
           Les actualités des pages que tu suis.
         </ThemedText>
       </View>
     ),
-    []
+    [managedOrganizations, theme.text, theme.textSecondary]
   );
 
   const listEmpty = useCallback(
@@ -106,7 +104,7 @@ export default function FeedScreen() {
         <ThemedText type="smallBold">Aucune publication</ThemedText>
         <ThemedText type="small" themeColor="textSecondary" style={styles.emptyHint}>
           {managedOrganizations.length > 0
-            ? 'Abonne-toi à une organisation ou utilise le + pour publier ta première annonce.'
+            ? 'Abonne-toi à une organisation ou utilise « Créer un post » pour publier ta première annonce.'
             : 'Abonne-toi à une organisation pour voir ses annonces ici.'}
         </ThemedText>
       </View>
@@ -126,57 +124,11 @@ export default function FeedScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-        <View style={styles.header}>
-          <Pressable
-            onPress={() => router.back()}
-            accessibilityRole="button"
-            accessibilityLabel="Revenir en arrière"
-            hitSlop={Spacing.two}
-            style={styles.backButton}>
-            <SymbolView
-              name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
-              tintColor={theme.text}
-              size={24}
-            />
-          </Pressable>
-          <ThemedText type="smallBold">Mon feed</ThemedText>
-          <View style={styles.headerActions}>
-            {managedOrganizations.length > 0 ? (
-              <Pressable
-                onPress={() => setIsCreateModalVisible(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Créer une publication"
-                hitSlop={Spacing.two}
-                style={({ pressed }) => [styles.createButton, pressed && styles.pressed]}>
-                <SymbolView
-                  name={{ ios: 'plus', android: 'add', web: 'add' }}
-                  tintColor={theme.text}
-                  size={22}
-                />
-              </Pressable>
-            ) : null}
-            {isAuthenticated ? (
-              <Pressable
-                onPress={() => void handleSignOut()}
-                disabled={isSigningOut}
-                accessibilityRole="button"
-                accessibilityLabel="Se déconnecter"
-                hitSlop={Spacing.two}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  Déconnexion
-                </ThemedText>
-              </Pressable>
-            ) : (
-              <View style={styles.headerSpacer} />
-            )}
-          </View>
-        </View>
-
-        {bannerError ? (
+      <SafeAreaView style={styles.safeArea} edges={['left', 'right']}>
+        {error ? (
           <View style={styles.errorBanner}>
             <ThemedText type="small" style={styles.errorText}>
-              {bannerError}
+              {error}
             </ThemedText>
             <Pressable
               onPress={dismissError}
@@ -224,10 +176,7 @@ export default function FeedScreen() {
             ListHeaderComponent={listHeader}
             ListEmptyComponent={listEmpty}
             ListFooterComponent={listFooter}
-            contentContainerStyle={[
-              styles.listContent,
-              { paddingBottom: insets.bottom + BottomTabInset + Spacing.three },
-            ]}
+            contentContainerStyle={styles.listContent}
             refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} />}
             onEndReached={() => void loadMore()}
             onEndReachedThreshold={0.5}
@@ -271,28 +220,18 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: MaxContentWidth,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-  },
-  backButton: {
-    padding: Spacing.one,
-  },
-  headerSpacer: {
-    width: 32,
-  },
-  headerActions: {
+  composerCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
-    minWidth: 32,
-    justifyContent: 'flex-end',
+    padding: Spacing.two,
+    borderRadius: Spacing.three,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(128, 128, 128, 0.35)',
   },
-  createButton: {
-    padding: Spacing.half,
+  composerText: {
+    flex: 1,
+    gap: Spacing.half,
   },
   errorBanner: {
     flexDirection: 'row',

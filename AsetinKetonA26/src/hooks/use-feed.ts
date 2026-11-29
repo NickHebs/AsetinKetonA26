@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { formatErrorMessage } from '@/lib/format';
 import { getFeedPage, hasActiveSession, setPostLike, type FeedPost } from '@/lib/feed';
+import { formatErrorMessage } from '@/lib/format';
+import { getSupabaseClient } from '@/lib/supabase';
 
 const PAGE_SIZE = 10;
 
@@ -91,6 +92,17 @@ export function useFeed() {
     return () => {
       cancelled = true;
     };
+  }, [fetchPage]);
+
+  // Connexion/déconnexion depuis le header : le feed suit la session sans action supplémentaire.
+  useEffect(() => {
+    const {
+      data: { subscription },
+    } = getSupabaseClient().auth.onAuthStateChange(() => {
+      void fetchPage('refresh');
+    });
+
+    return () => subscription.unsubscribe();
   }, [fetchPage]);
 
   const refresh = useCallback(() => fetchPage('refresh'), [fetchPage]);
