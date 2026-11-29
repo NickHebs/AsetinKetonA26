@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   DarkTheme,
   DefaultTheme,
@@ -5,6 +6,7 @@ import {
   ThemeProvider,
   usePathname,
   useRouter,
+  type Href,
 } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import * as SplashScreen from 'expo-splash-screen';
@@ -33,14 +35,29 @@ const MENU_TITLES: Record<MenuKey, string> = {
   profil: 'Profil',
 };
 
-const MENU_KEYS = Object.keys(MENU_TITLES) as MenuKey[];
+const MENU_ROUTES: Record<MenuKey, Href> = {
+  carte: '/map',
+  feed: '/feed',
+  calendrier: '/calendrier',
+  notes: '/notes',
+  profil: '/profil',
+};
+
+const ROUTE_TO_MENU: Record<string, MenuKey> = {
+  '/map': 'carte',
+  '/feed': 'feed',
+  '/calendrier': 'calendrier',
+  '/notes': 'notes',
+  '/profil': 'profil',
+};
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
   const pathname: string = usePathname();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const theme = useTheme();
+  const theme = useTheme();  const [queryClient] = useState(() => new QueryClient());
+
   const { isAdmin } = useIsAdmin();
   const { isAuthenticated } = useAuthSession();
   const [isAdminPanelVisible, setIsAdminPanelVisible] = useState(false);
@@ -67,15 +84,19 @@ export default function RootLayout() {
   const active =
     pathname === '/fil'
       ? 'feed'
-      : MENU_KEYS.find((key) => pathname === `/${key}`);
+      : ROUTE_TO_MENU[pathname];
   const title = active ? MENU_TITLES[active] : 'Asetin Keton';
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <View
-        style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-        <AppHeader
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+        <AnimatedSplashOverlay />
+        <View
+          style={[
+            styles.container,
+            { paddingTop: insets.top, paddingBottom: insets.bottom },
+          ]}>
+          <AppHeader
           title={title}
           rightAction={
             isAuthenticated ? (
@@ -137,18 +158,19 @@ export default function RootLayout() {
             </Pressable>
           </View>
         ) : null}
-        <View style={styles.content}>
-          <Slot />
+          <View style={styles.content}>
+            <Slot />
+          </View>
+          <AppFooter active={active} onSelect={(key) => router.navigate(MENU_ROUTES[key])} />
         </View>
-        <AppFooter active={active} onSelect={(key) => router.navigate(`/${key}`)} />
-      </View>
-
+  
       <AdminPanelModal
         key={isAdminPanelVisible ? 'admin-open' : 'admin-closed'}
         visible={isAdminPanelVisible}
         onClose={() => setIsAdminPanelVisible(false)}
       />
     </ThemeProvider>
+    </QueryClientProvider>
   );
 }
 
