@@ -27,8 +27,16 @@ In the output, you'll find options to open the app in a
 
 1. Copy `.env.example` to `.env` in this project folder.
 2. Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env` using your Supabase project URL and publishable key.
-3. Run (or rerun) `supabase/schema.sql` in the SQL Editor of your Supabase project.
-4. Restart Expo with `npx expo start -c` so it loads the environment variables.
+3. Run these files in the SQL Editor, **in this order**:
+   1. `supabase/schema.sql` (do not paste any Markdown around it)
+   2. `supabase/migrations/20261129120000_map_locations.sql`
+   3. `supabase/migrations/20261129130000_post_locations.sql`
+   4. `supabase/migrations/20261129140000_public_page_search.sql`
+   5. `supabase/migrations/20261129150000_grants_and_profiles_policy.sql` (fixes `permission denied for table profiles`)
+   6. `supabase/backfill-profiles.sql` (required if users were created before `schema.sql`)
+4. Create your users **after** `schema.sql`, or run `backfill-profiles.sql`, so every account gets a `public.profiles` row.
+5. For local testing, disable **Confirm email** in Supabase Auth.
+6. Restart Expo with `npx expo start -c` so it loads the environment variables.
 
 Use the client in app code with `getSupabaseClient` from `@/lib/supabase`. For example:
 

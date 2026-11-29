@@ -32,8 +32,10 @@ export function useIsAdmin() {
 
     const {
       data: { subscription },
-    } = getSupabaseClient().auth.onAuthStateChange(() => {
-      void load();
+    } = getSupabaseClient().auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
+        void load();
+      }
     });
 
     return () => {

@@ -47,12 +47,7 @@ export type LocationFormModalProps = {
   session: number;
   coordinate: Coordinate;
   organizationId: string | null;
-  onClose: () => void;
-};
-
-type FormProps = {
-  coordinate: Coordinate;
-  organizationId: string | null;
+  location: Location | null;
   onClose: () => void;
 };
 
@@ -489,9 +484,9 @@ function LocationForm({ coordinate, organizationId, location, onClose }: FormPro
         </View>
           </ScrollView>
           </ThemedView>
+        </SafeAreaView>
+      </KeyboardAvoidingView>
     </Animated.View>
-      </SafeAreaView>
-    </KeyboardAvoidingView>
   );
 }
 

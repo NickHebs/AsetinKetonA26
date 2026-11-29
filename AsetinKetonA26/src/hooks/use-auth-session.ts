@@ -30,8 +30,13 @@ export function useAuthSession() {
 
     const {
       data: { subscription },
-    } = getSupabaseClient().auth.onAuthStateChange((_event, session) => {
-      if (!cancelled) {
+    } = getSupabaseClient().auth.onAuthStateChange((event, session) => {
+      if (cancelled) {
+        return;
+      }
+
+      // `getUser()` couvre déjà INITIAL_SESSION ; TOKEN_REFRESHED ne change pas l'état.
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
         setIsAuthenticated(Boolean(session?.user));
       }
     });

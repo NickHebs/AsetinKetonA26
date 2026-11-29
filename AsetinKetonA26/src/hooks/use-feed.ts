@@ -98,8 +98,10 @@ export function useFeed() {
   useEffect(() => {
     const {
       data: { subscription },
-    } = getSupabaseClient().auth.onAuthStateChange(() => {
-      void fetchPage('refresh');
+    } = getSupabaseClient().auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
+        void fetchPage('refresh');
+      }
     });
 
     return () => subscription.unsubscribe();

@@ -111,33 +111,18 @@ export type CalendarAccess = {
   managedOrganizations: CalendarOrganization[];
 };
 
-type ProfileRoleRow = {
-  role?: string | null;
-  organization_id?: string | null;
-  is_admin?: boolean | null;
+type ProfileRow = {
+  is_admin: boolean | null;
 };
 
-async function readProfileRole(userId: string) {
-  const supabase = getSupabaseClient();
-  const byRole = await supabase
-    .from('profiles')
-    .select('role, organization_id')
-    .eq('id', userId)
-    .maybeSingle();
-  const legacy = await supabase
+async function readIsAdmin(userId: string): Promise<boolean> {
+  const { data } = await getSupabaseClient()
     .from('profiles')
     .select('is_admin')
     .eq('id', userId)
     .maybeSingle();
 
-  const row = (byRole.data ?? null) as ProfileRoleRow | null;
-  const legacyRow = (legacy.data ?? null) as ProfileRoleRow | null;
-
-  return {
-    role: row?.role ?? null,
-    organizationId: row?.organization_id ?? null,
-    isAdmin: row?.role === 'admin' || Boolean(legacyRow?.is_admin),
-  };
+  return Boolean((data as ProfileRow | null)?.is_admin);
 }
 
 /** Abonnements + pages gérées, sans doublon, et organisations où l'on peut créer un event. */
@@ -156,7 +141,7 @@ export async function getCalendarAccess(): Promise<CalendarAccess> {
     };
   }
 
-  const profile = await readProfileRole(user.id);
+  const isAdmin = await readIsAdmin(user.id);
   const { data: follows } = await supabase
     .from('follows')
     .select('organization_id')
@@ -164,7 +149,7 @@ export async function getCalendarAccess(): Promise<CalendarAccess> {
 
   let managedOrganizations: CalendarOrganization[] = [];
 
-  if (profile.isAdmin) {
+  if (isAdmin) {
     try {
       const organizations = await listOrganizations();
       managedOrganizations = organizations.map((organization) => ({
@@ -186,26 +171,6 @@ export async function getCalendarAccess(): Promise<CalendarAccess> {
     } catch {
       managedOrganizations = [];
     }
-
-    if (
-      (profile.role === 'page_manager' || profile.role === 'admin') &&
-      profile.organizationId &&
-      !managedOrganizations.some((organization) => organization.id === profile.organizationId)
-    ) {
-      const { data: organization } = await supabase
-        .from('organizations')
-        .select('id, name, avatar_url')
-        .eq('id', profile.organizationId)
-        .maybeSingle();
-
-      if (organization) {
-        managedOrganizations.push({
-          id: organization.id,
-          name: organization.name,
-          avatar_url: organization.avatar_url ?? null,
-        });
-      }
-    }
   }
 
   managedOrganizations.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
@@ -218,9 +183,9 @@ export async function getCalendarAccess(): Promise<CalendarAccess> {
   );
 
   return {
-    isAdmin: profile.isAdmin,
+    isAdmin,
     organizationIds,
-    isUnrestricted: profile.isAdmin,
+    isUnrestricted: isAdmin,
     managedOrganizations,
   };
 }
